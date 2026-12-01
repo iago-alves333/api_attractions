@@ -3,6 +3,7 @@ package br.ufpb.iago.backend.model;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotNull;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,6 +24,19 @@ public class Reservation {
     @JoinColumn(name = "attraction_id", referencedColumnName = "id", nullable = false)
     private Attraction attraction;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "slot_id", referencedColumnName = "id")
+    private AttractionSlot slot;
+
+    @Column(nullable = false)
+    private int quantity = 1;
+
+    @Column(name = "unit_price", nullable = false, precision = 10, scale = 2)
+    private BigDecimal unitPrice = BigDecimal.ZERO;
+
+    @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal totalAmount = BigDecimal.ZERO;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Status status;
@@ -30,6 +44,9 @@ public class Reservation {
     @NotNull
     @Column(nullable = false)
     private LocalDateTime reservedFor;
+
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -39,6 +56,12 @@ public class Reservation {
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
+        if (this.unitPrice == null) {
+            this.unitPrice = BigDecimal.ZERO;
+        }
+        if (this.totalAmount == null) {
+            this.totalAmount = BigDecimal.ZERO;
+        }
     }
 
     // getters e setters
@@ -67,6 +90,38 @@ public class Reservation {
         this.attraction = attraction;
     }
 
+    public AttractionSlot getSlot() {
+        return slot;
+    }
+
+    public void setSlot(AttractionSlot slot) {
+        this.slot = slot;
+    }
+
+    public int getQuantity() {
+        return quantity;
+    }
+
+    public void setQuantity(int quantity) {
+        this.quantity = quantity;
+    }
+
+    public BigDecimal getUnitPrice() {
+        return unitPrice;
+    }
+
+    public void setUnitPrice(BigDecimal unitPrice) {
+        this.unitPrice = unitPrice;
+    }
+
+    public BigDecimal getTotalAmount() {
+        return totalAmount;
+    }
+
+    public void setTotalAmount(BigDecimal totalAmount) {
+        this.totalAmount = totalAmount;
+    }
+
     public Status getStatus() {
         return status;
     }
@@ -81,6 +136,14 @@ public class Reservation {
 
     public void setReservedFor(LocalDateTime reservedFor) {
         this.reservedFor = reservedFor;
+    }
+
+    public LocalDateTime getExpiresAt() {
+        return expiresAt;
+    }
+
+    public void setExpiresAt(LocalDateTime expiresAt) {
+        this.expiresAt = expiresAt;
     }
 
     public LocalDateTime getCreatedAt() {

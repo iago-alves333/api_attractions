@@ -14,6 +14,7 @@ import br.ufpb.iago.backend.model.Status;
 import br.ufpb.iago.backend.model.User;
 import br.ufpb.iago.backend.repository.UserRepository;
 import br.ufpb.iago.backend.service.AttractionService;
+import br.ufpb.iago.backend.service.ReservationAuditService;
 import br.ufpb.iago.backend.service.ReservationService;
 import br.ufpb.iago.backend.service.UserService;
 import io.github.bucket4j.ConsumptionProbe;
@@ -85,6 +86,9 @@ class SecurityIntegrationTest {
 
     @MockBean
     private ReservationService reservationService;
+
+    @MockBean
+    private ReservationAuditService reservationAuditService;
 
     @MockBean
     private AttractionService attractionService;

@@ -1,10 +1,12 @@
 package br.ufpb.iago.backend.controller;
 
 import br.ufpb.iago.backend.dto.PageDTO;
+import br.ufpb.iago.backend.dto.ReservationEventResponseDTO;
 import br.ufpb.iago.backend.dto.ReservationRequestDTO;
 import br.ufpb.iago.backend.dto.ReservationResponseDTO;
 import br.ufpb.iago.backend.model.Role;
 import br.ufpb.iago.backend.security.CustomUserDetails;
+import br.ufpb.iago.backend.service.ReservationAuditService;
 import br.ufpb.iago.backend.service.ReservationService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Pageable;
@@ -14,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -21,9 +24,12 @@ import java.util.UUID;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final ReservationAuditService reservationAuditService;
 
-    public ReservationController(ReservationService reservationService) {
+    public ReservationController(ReservationService reservationService,
+                                 ReservationAuditService reservationAuditService) {
         this.reservationService = reservationService;
+        this.reservationAuditService = reservationAuditService;
     }
 
     /**
@@ -120,5 +126,18 @@ public class ReservationController {
             @PageableDefault(size = 10, sort = "createdAt") Pageable pageable) {
 
         return ResponseEntity.ok(new PageDTO<>(reservationService.findAllByAttraction(attractionId, currentUser.getId(), currentUser.getRole() == Role.ADMIN, pageable)));
+    }
+
+    /**
+     * GET /api/v1/reservations/{id}/events
+     * Retorna a trilha de auditoria (eventos) de uma reserva para turista dono, guia dono ou ADMIN.
+     */
+    @GetMapping("/{id}/events")
+    public ResponseEntity<List<ReservationEventResponseDTO>> findEvents(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        return ResponseEntity.ok(
+                reservationAuditService.findByReservation(id, currentUser.getId(), currentUser.getRole() == Role.ADMIN)
+        );
     }
 }

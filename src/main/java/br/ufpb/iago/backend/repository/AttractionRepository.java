@@ -98,7 +98,8 @@ public interface AttractionRepository extends JpaRepository<Attraction, UUID> {
     @Query("""
             SELECT CASE WHEN (
                 EXISTS (SELECT 1 FROM Reservation r WHERE r.attraction.id = :attractionId) OR
-                EXISTS (SELECT 1 FROM Review rv WHERE rv.attraction.id = :attractionId)
+                EXISTS (SELECT 1 FROM Review rv WHERE rv.attraction.id = :attractionId) OR
+                EXISTS (SELECT 1 FROM AttractionSlot s WHERE s.attraction.id = :attractionId)
             ) THEN true ELSE false END
             """)
     boolean hasLinkedRecords(@Param("attractionId") UUID attractionId);

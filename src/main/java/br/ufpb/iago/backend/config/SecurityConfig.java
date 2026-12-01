@@ -61,11 +61,13 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/attractions/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/attractions/**").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/attractions/**").hasAnyRole("GUIDE", "ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/attractions/**").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/attractions/**").hasAnyRole("GUIDE", "ADMIN")
 
-                        // Reservations: confirm/complete é do GUIDE ou ADMIN, consulta de guia para GUIDE ou ADMIN, o resto para TOURIST ou ADMIN
+                        // Reservations: confirm/complete é do GUIDE ou ADMIN, consulta de guia para GUIDE ou ADMIN, eventos para participantes/guia/admin, o resto para TOURIST ou ADMIN
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/reservations/*/confirm").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/reservations/*/complete").hasAnyRole("GUIDE", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reservations/*/events").hasAnyRole("TOURIST", "GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/guide/**").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers("/api/v1/reservations/**").hasAnyRole("TOURIST", "ADMIN")
 

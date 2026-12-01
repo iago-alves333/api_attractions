@@ -1,5 +1,10 @@
 package br.ufpb.iago.backend.model;
 
 public enum Status {
-    PENDING,CONFIRMED,CANCELLED,COMPLETED
+    PENDING,
+    PENDING_PAYMENT,
+    CONFIRMED,
+    CANCELLED,
+    COMPLETED,
+    EXPIRED
 }
