@@ -78,6 +78,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/reviews/**").hasRole("TOURIST")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/reviews/**").hasRole("TOURIST")
 
+                        // Guide Analytics: restrito a GUIDE e ADMIN
+                        .requestMatchers("/api/v1/guide/**").hasAnyRole("GUIDE", "ADMIN")
+
                         // Users: administração restrita
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
 

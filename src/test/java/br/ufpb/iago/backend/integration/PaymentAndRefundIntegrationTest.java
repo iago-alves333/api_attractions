@@ -1,10 +1,12 @@
 package br.ufpb.iago.backend.integration;
 
+import br.ufpb.iago.backend.dto.GuideSummaryResponseDTO;
 import br.ufpb.iago.backend.dto.PaymentResponseDTO;
 import br.ufpb.iago.backend.dto.ReservationRequestDTO;
 import br.ufpb.iago.backend.dto.ReservationResponseDTO;
 import br.ufpb.iago.backend.exception.InvalidCredentialsException;
 import br.ufpb.iago.backend.mapper.ReservationMapperImpl;
+import br.ufpb.iago.backend.metrics.ProMetrics;
 import br.ufpb.iago.backend.model.Attraction;
 import br.ufpb.iago.backend.model.AttractionSlot;
 import br.ufpb.iago.backend.model.Payment;
@@ -26,6 +28,7 @@ import br.ufpb.iago.backend.repository.ReservationRepository;
 import br.ufpb.iago.backend.repository.UserRepository;
 import br.ufpb.iago.backend.repository.WebhookEventRepository;
 import br.ufpb.iago.backend.service.AttractionSlotService;
+import br.ufpb.iago.backend.service.GuideAnalyticsService;
 import br.ufpb.iago.backend.service.IdempotencyService;
 import br.ufpb.iago.backend.service.PaymentService;
 import br.ufpb.iago.backend.service.ReservationAuditService;
@@ -33,6 +36,8 @@ import br.ufpb.iago.backend.service.ReservationExpirationJob;
 import br.ufpb.iago.backend.service.ReservationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +72,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         ReservationService.class,
         AttractionSlotService.class,
         PaymentService.class,
+        GuideAnalyticsService.class,
+        ProMetrics.class,
         MockPaymentProvider.class,
         ReservationAuditService.class,
         IdempotencyService.class,
@@ -101,6 +108,11 @@ class PaymentAndRefundIntegrationTest {
             mapper.registerModule(new JavaTimeModule());
             return mapper;
         }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 
     private static final DockerImageName POSTGIS_IMAGE = DockerImageName.parse("postgis/postgis:15-3.3")
@@ -116,6 +128,8 @@ class PaymentAndRefundIntegrationTest {
     @Autowired private ReservationService reservationService;
     @Autowired private AttractionSlotService slotService;
     @Autowired private PaymentService paymentService;
+    @Autowired private GuideAnalyticsService guideAnalyticsService;
+    @Autowired private MeterRegistry meterRegistry;
     @Autowired private ReservationExpirationJob expirationJob;
     @Autowired private MockPaymentProvider mockPaymentProvider;
     @Autowired private AttractionRepository attractionRepository;
@@ -318,5 +332,69 @@ class PaymentAndRefundIntegrationTest {
         assertThat(eventRepository.findByReservationIdOrderByCreatedAtAsc(res.id()))
                 .extracting(ReservationEvent::getEventType)
                 .contains("REFUND_EXECUTED", "CANCELLED_BY_GUIDE_SLOT");
+    }
+
+    @Test
+    @DisplayName("Resumo financeiro do guia calcula receita confirmada, pendente, reembolsada, ocupação e registra métricas Micrometer")
+    void guideAnalyticsSummaryAndMetricsRecorded() {
+        AttractionSlot slot = createSlot(new BigDecimal("100.00"), 10, LocalDateTime.now().plusDays(5));
+
+        // 1) Reserva paga e confirmada: 2 vagas = R$ 200,00
+        ReservationResponseDTO confirmedRes = reservationService.create(
+                new ReservationRequestDTO(slot.getAttraction().getId(), null, slot.getId(), 2),
+                tourist.getId(),
+                null
+        );
+        paymentService.createOrReuseCheckout(confirmedRes.id(), tourist.getId(), null);
+        mockPaymentProvider.registerSimulatedPayment("mp-an-1", PaymentStatus.APPROVED, confirmedRes.id(), new BigDecimal("200.00"));
+        paymentService.processMercadoPagoWebhook(signWebhook("mp-an-1", "r-an-1"), "r-an-1", "mp-an-1", "payment", "{}");
+
+        // 2) Reserva paga e reembolsada (cancelamento >= 24h): 1 vaga = R$ 100,00
+        User tourist2 = new User();
+        tourist2.setName("Turista Dois");
+        tourist2.setEmail("turista2-an@test.com");
+        tourist2.setPassword("hashed");
+        tourist2.setRole(Role.TOURIST);
+        tourist2 = userRepository.save(tourist2);
+
+        ReservationResponseDTO refundedRes = reservationService.create(
+                new ReservationRequestDTO(slot.getAttraction().getId(), null, slot.getId(), 1),
+                tourist2.getId(),
+                null
+        );
+        paymentService.createOrReuseCheckout(refundedRes.id(), tourist2.getId(), null);
+        mockPaymentProvider.registerSimulatedPayment("mp-an-2", PaymentStatus.APPROVED, refundedRes.id(), new BigDecimal("100.00"));
+        paymentService.processMercadoPagoWebhook(signWebhook("mp-an-2", "r-an-2"), "r-an-2", "mp-an-2", "payment", "{}");
+        reservationService.cancel(refundedRes.id(), tourist2.getId());
+
+        // 3) Reserva ainda pendente de pagamento: 3 vagas = R$ 300,00
+        ReservationResponseDTO pendingRes = reservationService.create(
+                new ReservationRequestDTO(slot.getAttraction().getId(), null, slot.getId(), 3),
+                tourist2.getId(),
+                null
+        );
+        assertThat(pendingRes.status()).isEqualTo(Status.PENDING_PAYMENT);
+
+        // Ocupação atual do slot: 2 (confirmadas) + 3 (hold pendente) = 5 de 10 = 50.0%
+        GuideSummaryResponseDTO summary = guideAnalyticsService.getSummary(guide.getId());
+        assertThat(summary.confirmedRevenue()).isEqualByComparingTo("200.00");
+        assertThat(summary.pendingRevenue()).isEqualByComparingTo("300.00");
+        assertThat(summary.refundedAmount()).isEqualByComparingTo("100.00");
+        assertThat(summary.totalSlots()).isEqualTo(1);
+        assertThat(summary.upcomingOpenSlots()).isEqualTo(1);
+        assertThat(summary.averageOccupancyRate()).isEqualTo(50.0);
+        assertThat(summary.totalReservations()).isEqualTo(3);
+        assertThat(summary.confirmedReservations()).isEqualTo(1);
+        assertThat(summary.pendingPaymentReservations()).isEqualTo(1);
+        assertThat(summary.cancelledReservations()).isEqualTo(1);
+        assertThat(summary.expiredReservations()).isZero();
+
+        // Verifica métricas Micrometer registradas
+        assertThat(meterRegistry.get("titureco.reservations.created").tag("type", "paid").counter().count())
+                .isGreaterThanOrEqualTo(3.0);
+        assertThat(meterRegistry.get("titureco.webhooks.processed").tag("status", "processed").counter().count())
+                .isGreaterThanOrEqualTo(2.0);
+        assertThat(meterRegistry.get("titureco.payments.refunded").tag("actor", "tourist").counter().count())
+                .isGreaterThanOrEqualTo(1.0);
     }
 }

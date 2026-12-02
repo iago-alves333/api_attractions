@@ -1,5 +1,6 @@
 package br.ufpb.iago.backend.service;
 
+import br.ufpb.iago.backend.metrics.ProMetrics;
 import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.AttractionSlot;
 import br.ufpb.iago.backend.model.PaymentStatus;
@@ -10,6 +11,7 @@ import br.ufpb.iago.backend.repository.IdempotencyKeyRepository;
 import br.ufpb.iago.backend.repository.ReservationRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,7 @@ public class ReservationExpirationJob {
     private final ReservationAuditService auditService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final PaymentService paymentService;
+    private ProMetrics proMetrics;
 
     public ReservationExpirationJob(ReservationRepository reservationRepository,
                                     AttractionSlotRepository slotRepository,
@@ -40,6 +43,11 @@ public class ReservationExpirationJob {
         this.auditService = auditService;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
         this.paymentService = paymentService;
+    }
+
+    @Autowired(required = false)
+    public void setProMetrics(ProMetrics proMetrics) {
+        this.proMetrics = proMetrics;
     }
 
     @Scheduled(fixedDelayString = "${titureco.reservation.expiration-poll-ms:30000}")
@@ -80,6 +88,9 @@ public class ReservationExpirationJob {
             );
         }
 
+        if (proMetrics != null) {
+            proMetrics.recordReservationsExpired(expired.size());
+        }
         log.info("Expiradas {} reserva(s) pendente(s) de pagamento com liberação de vagas", expired.size());
         return expired.size();
     }

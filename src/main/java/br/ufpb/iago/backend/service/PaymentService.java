@@ -5,6 +5,7 @@ import br.ufpb.iago.backend.exception.BusinessException;
 import br.ufpb.iago.backend.exception.InvalidCredentialsException;
 import br.ufpb.iago.backend.exception.InvalidReservationStateException;
 import br.ufpb.iago.backend.exception.ReservationNotFoundException;
+import br.ufpb.iago.backend.metrics.ProMetrics;
 import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.Payment;
 import br.ufpb.iago.backend.model.PaymentStatus;
@@ -18,6 +19,7 @@ import br.ufpb.iago.backend.repository.ReservationRepository;
 import br.ufpb.iago.backend.repository.WebhookEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class PaymentService {
     private final PaymentProvider paymentProvider;
     private final ReservationAuditService auditService;
     private final IdempotencyService idempotencyService;
+    private ProMetrics proMetrics;
 
     public PaymentService(PaymentRepository paymentRepository,
                           ReservationRepository reservationRepository,
@@ -55,6 +58,11 @@ public class PaymentService {
         this.paymentProvider = paymentProvider;
         this.auditService = auditService;
         this.idempotencyService = idempotencyService;
+    }
+
+    @Autowired(required = false)
+    public void setProMetrics(ProMetrics proMetrics) {
+        this.proMetrics = proMetrics;
     }
 
     @Transactional
@@ -153,6 +161,7 @@ public class PaymentService {
                                           String topic,
                                           String rawPayload) {
         if (!paymentProvider.verifyWebhookSignature(xSignature, xRequestId, dataId)) {
+            if (proMetrics != null) proMetrics.recordWebhookProcessed("invalid_signature");
             throw new InvalidCredentialsException("Assinatura de webhook inválida");
         }
 
@@ -165,6 +174,7 @@ public class PaymentService {
 
         if (webhookEventRepository.existsByProviderAndProviderEventId(providerName, eventKey)) {
             log.info("Webhook duplicado ignorado ({} / {})", providerName, eventKey);
+            if (proMetrics != null) proMetrics.recordWebhookProcessed("duplicate");
             return;
         }
 
@@ -178,6 +188,7 @@ public class PaymentService {
         if (details.externalReference() == null || details.externalReference().isBlank()) {
             eventLog.setStatus(WebhookEventStatus.IGNORED);
             webhookEventRepository.save(eventLog);
+            if (proMetrics != null) proMetrics.recordWebhookProcessed("ignored");
             return;
         }
 
@@ -187,6 +198,7 @@ public class PaymentService {
         } catch (IllegalArgumentException e) {
             eventLog.setStatus(WebhookEventStatus.IGNORED);
             webhookEventRepository.save(eventLog);
+            if (proMetrics != null) proMetrics.recordWebhookProcessed("ignored");
             return;
         }
 
@@ -194,6 +206,7 @@ public class PaymentService {
         if (resOpt.isEmpty()) {
             eventLog.setStatus(WebhookEventStatus.IGNORED);
             webhookEventRepository.save(eventLog);
+            if (proMetrics != null) proMetrics.recordWebhookProcessed("ignored");
             return;
         }
 
@@ -216,6 +229,7 @@ public class PaymentService {
 
         eventLog.setStatus(WebhookEventStatus.PROCESSED);
         webhookEventRepository.save(eventLog);
+        if (proMetrics != null) proMetrics.recordWebhookProcessed("processed");
     }
 
     @Transactional
@@ -245,6 +259,8 @@ public class PaymentService {
         payment.setRefundId(refund.refundId());
         payment.setRefundedAt(LocalDateTime.now());
         paymentRepository.save(payment);
+
+        if (proMetrics != null) proMetrics.recordRefundExecuted(actorType);
 
         auditService.record(
                 reservation,
@@ -321,6 +337,8 @@ public class PaymentService {
             payment.setRefundId(refund.refundId());
             payment.setRefundedAt(LocalDateTime.now());
             paymentRepository.save(payment);
+
+            if (proMetrics != null) proMetrics.recordLatePaymentRefunded();
 
             auditService.record(
                     reservation,

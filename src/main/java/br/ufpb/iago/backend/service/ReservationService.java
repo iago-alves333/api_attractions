@@ -13,6 +13,7 @@ import br.ufpb.iago.backend.exception.SelfReservationException;
 import br.ufpb.iago.backend.exception.SlotNotFoundException;
 import br.ufpb.iago.backend.exception.UserNotFoundException;
 import br.ufpb.iago.backend.mapper.ReservationMapper;
+import br.ufpb.iago.backend.metrics.ProMetrics;
 import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.Attraction;
 import br.ufpb.iago.backend.model.AttractionSlot;
@@ -55,6 +56,7 @@ public class ReservationService {
     private final PaymentService paymentService;
     private final long holdMinutes;
     private final long refundWindowHours;
+    private ProMetrics proMetrics;
 
     @Autowired
     public ReservationService(ReservationRepository reservationRepository,
@@ -77,6 +79,11 @@ public class ReservationService {
         this.paymentService = paymentService;
         this.holdMinutes = holdMinutes > 0 ? holdMinutes : 15;
         this.refundWindowHours = refundWindowHours >= 0 ? refundWindowHours : 24;
+    }
+
+    @Autowired(required = false)
+    public void setProMetrics(ProMetrics proMetrics) {
+        this.proMetrics = proMetrics;
     }
 
     // ─── CREATE ───────────────────────────────────────────────────────────────
@@ -132,6 +139,7 @@ public class ReservationService {
 
         int quantity = dto.effectiveQuantity();
         if (slot.getBookedSpots() + quantity > slot.getCapacity()) {
+            if (proMetrics != null) proMetrics.recordOversellRejected();
             throw new NoAvailableSpotsException();
         }
         if (reservationRepository.existsByTouristIdAndSlotIdAndStatus(touristId, slot.getId(), Status.PENDING_PAYMENT)) {
@@ -157,6 +165,7 @@ public class ReservationService {
         reservation.setExpiresAt(isFree ? null : LocalDateTime.now().plusMinutes(holdMinutes));
 
         Reservation saved = reservationRepository.save(reservation);
+        if (proMetrics != null) proMetrics.recordReservationCreated(isFree);
 
         recordEvent(
                 saved,

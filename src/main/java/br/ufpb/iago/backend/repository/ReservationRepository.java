@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -58,4 +59,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
     );
 
     List<Reservation> findBySlotIdAndStatusIn(UUID slotId, Collection<Status> statuses);
+
+    @Query("SELECT COALESCE(SUM(r.totalAmount), 0) FROM Reservation r WHERE r.attraction.guide.id = :guideId AND r.status = :status")
+    BigDecimal sumTotalAmountByGuideIdAndStatus(@Param("guideId") UUID guideId, @Param("status") Status status);
+
+    @Query("SELECT COUNT(r) FROM Reservation r WHERE r.attraction.guide.id = :guideId")
+    long countByGuideId(@Param("guideId") UUID guideId);
+
+    @Query("SELECT COUNT(r) FROM Reservation r WHERE r.attraction.guide.id = :guideId AND r.status = :status")
+    long countByGuideIdAndStatus(@Param("guideId") UUID guideId, @Param("status") Status status);
 }

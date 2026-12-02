@@ -33,4 +33,13 @@ public interface AttractionSlotRepository extends JpaRepository<AttractionSlot, 
     );
 
     boolean existsByAttractionIdAndStartAt(UUID attractionId, LocalDateTime startAt);
+
+    @Query("SELECT COUNT(s) FROM AttractionSlot s WHERE s.attraction.guide.id = :guideId")
+    long countByGuideId(@Param("guideId") UUID guideId);
+
+    @Query("SELECT COUNT(s) FROM AttractionSlot s WHERE s.attraction.guide.id = :guideId AND s.status = br.ufpb.iago.backend.model.SlotStatus.OPEN AND s.startAt > :now")
+    long countUpcomingOpenByGuideId(@Param("guideId") UUID guideId, @Param("now") LocalDateTime now);
+
+    @Query("SELECT COALESCE(SUM(s.bookedSpots), 0), COALESCE(SUM(s.capacity), 0) FROM AttractionSlot s WHERE s.attraction.guide.id = :guideId AND s.status = br.ufpb.iago.backend.model.SlotStatus.OPEN")
+    List<Object[]> sumOccupancyByGuideId(@Param("guideId") UUID guideId);
 }
