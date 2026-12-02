@@ -6,6 +6,7 @@ import br.ufpb.iago.backend.exception.*;
 import br.ufpb.iago.backend.mapper.ReservationMapper;
 import br.ufpb.iago.backend.model.*;
 import br.ufpb.iago.backend.repository.AttractionRepository;
+import br.ufpb.iago.backend.repository.AttractionSlotRepository;
 import br.ufpb.iago.backend.repository.ReservationRepository;
 import br.ufpb.iago.backend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,12 +43,20 @@ class ReservationServiceTest {
     private AttractionRepository attractionRepository;
 
     @Mock
+    private AttractionSlotRepository slotRepository;
+
+    @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private ReservationAuditService auditService;
+
+    @Mock
+    private IdempotencyService idempotencyService;
 
     @org.mockito.Spy
     private ReservationMapper reservationMapper = org.mapstruct.factory.Mappers.getMapper(ReservationMapper.class);
 
-    @InjectMocks
     private ReservationService reservationService;
 
     private User tourist;
@@ -58,6 +67,17 @@ class ReservationServiceTest {
 
     @BeforeEach
     void setUp() {
+        reservationService = new ReservationService(
+                reservationRepository,
+                attractionRepository,
+                slotRepository,
+                userRepository,
+                reservationMapper,
+                auditService,
+                idempotencyService,
+                15L
+        );
+
         tourist = new User();
         tourist.setId(UUID.randomUUID());
         tourist.setEmail("tourist@example.com");

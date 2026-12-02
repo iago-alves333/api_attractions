@@ -59,9 +59,9 @@ class ReservationControllerTest {
     @DisplayName("Create deve retornar 201")
     void testCreate() {
         ReservationRequestDTO req = new ReservationRequestDTO(UUID.randomUUID(), LocalDateTime.now().plusDays(1));
-        when(reservationService.create(req, currentUser.getId())).thenReturn(responseDTO);
+        when(reservationService.create(req, currentUser.getId(), null)).thenReturn(responseDTO);
 
-        ResponseEntity<ReservationResponseDTO> response = reservationController.create(req, currentUser);
+        ResponseEntity<ReservationResponseDTO> response = reservationController.create(req, currentUser, null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).isEqualTo(responseDTO);

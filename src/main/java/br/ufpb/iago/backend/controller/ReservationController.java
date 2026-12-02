@@ -39,9 +39,10 @@ public class ReservationController {
     @PostMapping
     public ResponseEntity<ReservationResponseDTO> create(
             @Valid @RequestBody ReservationRequestDTO dto,
-            @AuthenticationPrincipal CustomUserDetails currentUser) {
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
 
-        ReservationResponseDTO response = reservationService.create(dto, currentUser.getId());
+        ReservationResponseDTO response = reservationService.create(dto, currentUser.getId(), idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
