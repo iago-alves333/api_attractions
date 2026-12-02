@@ -65,6 +65,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         ReservationAuditService.class,
         IdempotencyService.class,
         ReservationExpirationJob.class,
+        br.ufpb.iago.backend.service.PaymentService.class,
+        br.ufpb.iago.backend.payment.MockPaymentProvider.class,
         ReservationMapperImpl.class,
         ReservationConcurrencyIntegrationTest.JacksonConfig.class
 })

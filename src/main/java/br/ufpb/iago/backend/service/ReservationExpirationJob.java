@@ -2,6 +2,7 @@ package br.ufpb.iago.backend.service;
 
 import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.AttractionSlot;
+import br.ufpb.iago.backend.model.PaymentStatus;
 import br.ufpb.iago.backend.model.Reservation;
 import br.ufpb.iago.backend.model.Status;
 import br.ufpb.iago.backend.repository.AttractionSlotRepository;
@@ -27,15 +28,18 @@ public class ReservationExpirationJob {
     private final AttractionSlotRepository slotRepository;
     private final ReservationAuditService auditService;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final PaymentService paymentService;
 
     public ReservationExpirationJob(ReservationRepository reservationRepository,
                                     AttractionSlotRepository slotRepository,
                                     ReservationAuditService auditService,
-                                    IdempotencyKeyRepository idempotencyKeyRepository) {
+                                    IdempotencyKeyRepository idempotencyKeyRepository,
+                                    PaymentService paymentService) {
         this.reservationRepository = reservationRepository;
         this.slotRepository = slotRepository;
         this.auditService = auditService;
         this.idempotencyKeyRepository = idempotencyKeyRepository;
+        this.paymentService = paymentService;
     }
 
     @Scheduled(fixedDelayString = "${titureco.reservation.expiration-poll-ms:30000}")
@@ -55,6 +59,10 @@ public class ReservationExpirationJob {
                     lockedSlot.releaseSpots(reservation.getQuantity());
                     slotRepository.save(lockedSlot);
                 }
+            }
+
+            if (paymentService != null) {
+                paymentService.cancelOpenPayments(reservation.getId(), PaymentStatus.EXPIRED);
             }
 
             reservation.setStatus(Status.EXPIRED);

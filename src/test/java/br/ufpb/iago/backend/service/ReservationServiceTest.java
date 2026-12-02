@@ -54,6 +54,9 @@ class ReservationServiceTest {
     @Mock
     private IdempotencyService idempotencyService;
 
+    @Mock
+    private PaymentService paymentService;
+
     @org.mockito.Spy
     private ReservationMapper reservationMapper = org.mapstruct.factory.Mappers.getMapper(ReservationMapper.class);
 
@@ -75,7 +78,9 @@ class ReservationServiceTest {
                 reservationMapper,
                 auditService,
                 idempotencyService,
-                15L
+                paymentService,
+                15L,
+                24L
         );
 
         tourist = new User();

@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/reservations/*/confirm").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/reservations/*/complete").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/*/events").hasAnyRole("TOURIST", "GUIDE", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reservations/*/payments").hasAnyRole("TOURIST", "GUIDE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/guide/**").hasAnyRole("GUIDE", "ADMIN")
                         .requestMatchers("/api/v1/reservations/**").hasAnyRole("TOURIST", "ADMIN")
 

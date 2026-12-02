@@ -91,6 +91,9 @@ class SecurityIntegrationTest {
     private ReservationAuditService reservationAuditService;
 
     @MockBean
+    private br.ufpb.iago.backend.service.PaymentService paymentService;
+
+    @MockBean
     private AttractionService attractionService;
 
     @MockBean

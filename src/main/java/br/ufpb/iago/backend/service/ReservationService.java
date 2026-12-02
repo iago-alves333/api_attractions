@@ -52,7 +52,9 @@ public class ReservationService {
     private final ReservationMapper reservationMapper;
     private final ReservationAuditService auditService;
     private final IdempotencyService idempotencyService;
+    private final PaymentService paymentService;
     private final long holdMinutes;
+    private final long refundWindowHours;
 
     @Autowired
     public ReservationService(ReservationRepository reservationRepository,
@@ -62,7 +64,9 @@ public class ReservationService {
                               ReservationMapper reservationMapper,
                               ReservationAuditService auditService,
                               IdempotencyService idempotencyService,
-                              @Value("${titureco.reservation.hold-minutes:15}") long holdMinutes) {
+                              PaymentService paymentService,
+                              @Value("${titureco.reservation.hold-minutes:15}") long holdMinutes,
+                              @Value("${titureco.reservation.refund-window-hours:24}") long refundWindowHours) {
         this.reservationRepository = reservationRepository;
         this.attractionRepository = attractionRepository;
         this.slotRepository = slotRepository;
@@ -70,7 +74,9 @@ public class ReservationService {
         this.reservationMapper = reservationMapper;
         this.auditService = auditService;
         this.idempotencyService = idempotencyService;
+        this.paymentService = paymentService;
         this.holdMinutes = holdMinutes > 0 ? holdMinutes : 15;
+        this.refundWindowHours = refundWindowHours >= 0 ? refundWindowHours : 24;
     }
 
     // ─── CREATE ───────────────────────────────────────────────────────────────
@@ -270,19 +276,48 @@ public class ReservationService {
             slotRepository.save(lockedSlot);
         }
 
+        boolean refunded = false;
+        String eventType = "CANCELLED_BY_TOURIST";
+        String reason = "Cancelamento solicitado pelo turista";
+
+        if (paymentService != null) {
+            if (previousStatus == Status.PENDING_PAYMENT) {
+                paymentService.cancelOpenPayments(reservation.getId(), br.ufpb.iago.backend.model.PaymentStatus.CANCELLED);
+            } else if (previousStatus == Status.CONFIRMED
+                    && reservation.getTotalAmount() != null
+                    && reservation.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+                LocalDateTime refundDeadline = reservation.getReservedFor().minusHours(refundWindowHours);
+                if (!LocalDateTime.now().isAfter(refundDeadline)) {
+                    refunded = paymentService.refundConfirmedReservation(
+                            reservation,
+                            ActorType.TOURIST,
+                            touristId,
+                            "Reembolso automático dentro da janela de " + refundWindowHours + "h"
+                    );
+                    eventType = refunded ? "CANCELLED_WITH_REFUND" : "CANCELLED_BY_TOURIST";
+                    reason = refunded
+                            ? "Cancelamento com reembolso automático integral"
+                            : "Cancelamento solicitado pelo turista";
+                } else {
+                    eventType = "CANCELLED_NO_REFUND";
+                    reason = "Cancelamento fora da janela de " + refundWindowHours + "h (sem reembolso automático)";
+                }
+            }
+        }
+
         reservation.setStatus(Status.CANCELLED);
         reservation.setCancelledAt(LocalDateTime.now());
         Reservation saved = reservationRepository.save(reservation);
 
         recordEvent(
                 saved,
-                "CANCELLED_BY_TOURIST",
+                eventType,
                 previousStatus,
                 Status.CANCELLED,
                 ActorType.TOURIST,
                 touristId,
-                "Cancelamento solicitado pelo turista",
-                null
+                reason,
+                Map.of("refunded", refunded)
         );
 
         return reservationMapper.toResponseDTO(saved);

@@ -1,11 +1,13 @@
 package br.ufpb.iago.backend.controller;
 
 import br.ufpb.iago.backend.dto.PageDTO;
+import br.ufpb.iago.backend.dto.PaymentResponseDTO;
 import br.ufpb.iago.backend.dto.ReservationEventResponseDTO;
 import br.ufpb.iago.backend.dto.ReservationRequestDTO;
 import br.ufpb.iago.backend.dto.ReservationResponseDTO;
 import br.ufpb.iago.backend.model.Role;
 import br.ufpb.iago.backend.security.CustomUserDetails;
+import br.ufpb.iago.backend.service.PaymentService;
 import br.ufpb.iago.backend.service.ReservationAuditService;
 import br.ufpb.iago.backend.service.ReservationService;
 import jakarta.validation.Valid;
@@ -25,11 +27,14 @@ public class ReservationController {
 
     private final ReservationService reservationService;
     private final ReservationAuditService reservationAuditService;
+    private final PaymentService paymentService;
 
     public ReservationController(ReservationService reservationService,
-                                 ReservationAuditService reservationAuditService) {
+                                 ReservationAuditService reservationAuditService,
+                                 PaymentService paymentService) {
         this.reservationService = reservationService;
         this.reservationAuditService = reservationAuditService;
+        this.paymentService = paymentService;
     }
 
     /**
@@ -44,6 +49,33 @@ public class ReservationController {
 
         ReservationResponseDTO response = reservationService.create(dto, currentUser.getId(), idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * POST /api/v1/reservations/{id}/checkout
+     * Cria ou reutiliza a sessão de Checkout Pro para pagamento da reserva pendente.
+     */
+    @PostMapping("/{id}/checkout")
+    public ResponseEntity<PaymentResponseDTO> checkout(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+
+        PaymentResponseDTO response = paymentService.createOrReuseCheckout(id, currentUser.getId(), idempotencyKey);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /**
+     * GET /api/v1/reservations/{id}/payments
+     * Lista os pagamentos vinculados a uma reserva (turista dono, guia dono ou ADMIN).
+     */
+    @GetMapping("/{id}/payments")
+    public ResponseEntity<List<PaymentResponseDTO>> findPayments(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails currentUser) {
+        return ResponseEntity.ok(
+                paymentService.findByReservation(id, currentUser.getId(), currentUser.getRole() == Role.ADMIN)
+        );
     }
 
     /**
@@ -82,6 +114,7 @@ public class ReservationController {
         ReservationResponseDTO response = reservationService.cancel(id, currentUser.getId());
         return ResponseEntity.ok(response);
     }
+
     @PatchMapping("/{id}/confirm")
     public ResponseEntity<ReservationResponseDTO> confirm(
             @PathVariable UUID id,

@@ -6,21 +6,28 @@ import br.ufpb.iago.backend.dto.BatchSlotRequestDTO;
 import br.ufpb.iago.backend.exception.AttractionNotFoundException;
 import br.ufpb.iago.backend.exception.BusinessException;
 import br.ufpb.iago.backend.exception.SlotNotFoundException;
+import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.Attraction;
 import br.ufpb.iago.backend.model.AttractionSlot;
+import br.ufpb.iago.backend.model.PaymentStatus;
+import br.ufpb.iago.backend.model.Reservation;
 import br.ufpb.iago.backend.model.SlotStatus;
+import br.ufpb.iago.backend.model.Status;
 import br.ufpb.iago.backend.repository.AttractionRepository;
 import br.ufpb.iago.backend.repository.AttractionSlotRepository;
+import br.ufpb.iago.backend.repository.ReservationRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -31,11 +38,20 @@ public class AttractionSlotService {
 
     private final AttractionRepository attractionRepository;
     private final AttractionSlotRepository slotRepository;
+    private final ReservationRepository reservationRepository;
+    private final PaymentService paymentService;
+    private final ReservationAuditService auditService;
 
     public AttractionSlotService(AttractionRepository attractionRepository,
-                                 AttractionSlotRepository slotRepository) {
+                                 AttractionSlotRepository slotRepository,
+                                 ReservationRepository reservationRepository,
+                                 PaymentService paymentService,
+                                 ReservationAuditService auditService) {
         this.attractionRepository = attractionRepository;
         this.slotRepository = slotRepository;
+        this.reservationRepository = reservationRepository;
+        this.paymentService = paymentService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -155,6 +171,45 @@ public class AttractionSlotService {
             throw new BusinessException("Este horário já está cancelado");
         }
 
+        ActorType actorType = isAdmin ? ActorType.ADMIN : ActorType.GUIDE;
+        if (reservationRepository != null) {
+            List<Reservation> activeReservations = reservationRepository.findBySlotIdAndStatusIn(
+                    slotId, List.of(Status.PENDING_PAYMENT, Status.CONFIRMED)
+            );
+            for (Reservation res : activeReservations) {
+                Status previous = res.getStatus();
+                boolean refunded = false;
+                if (paymentService != null) {
+                    if (previous == Status.CONFIRMED
+                            && res.getTotalAmount() != null
+                            && res.getTotalAmount().compareTo(BigDecimal.ZERO) > 0) {
+                        refunded = paymentService.refundConfirmedReservation(
+                                res, actorType, userId, "Reembolso automático por cancelamento da turma pelo guia"
+                        );
+                    } else if (previous == Status.PENDING_PAYMENT) {
+                        paymentService.cancelOpenPayments(res.getId(), PaymentStatus.CANCELLED);
+                    }
+                }
+                res.setStatus(Status.CANCELLED);
+                res.setCancelledAt(LocalDateTime.now());
+                reservationRepository.save(res);
+
+                if (auditService != null) {
+                    auditService.record(
+                            res,
+                            "CANCELLED_BY_GUIDE_SLOT",
+                            previous,
+                            Status.CANCELLED,
+                            actorType,
+                            userId,
+                            "Turma cancelada pelo guia",
+                            Map.of("slotId", slotId.toString(), "refunded", refunded)
+                    );
+                }
+            }
+        }
+
+        slot.setBookedSpots(0);
         slot.setStatus(SlotStatus.CANCELLED);
         return AttractionSlotResponseDTO.from(slotRepository.save(slot));
     }

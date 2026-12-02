@@ -6,6 +6,7 @@ import br.ufpb.iago.backend.model.Role;
 import br.ufpb.iago.backend.model.User;
 import br.ufpb.iago.backend.model.Status;
 import br.ufpb.iago.backend.security.CustomUserDetails;
+import br.ufpb.iago.backend.service.PaymentService;
 import br.ufpb.iago.backend.service.ReservationAuditService;
 import br.ufpb.iago.backend.service.ReservationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,9 @@ class ReservationControllerTest {
 
     @Mock
     private ReservationAuditService reservationAuditService;
+
+    @Mock
+    private PaymentService paymentService;
 
     @InjectMocks
     private ReservationController reservationController;
