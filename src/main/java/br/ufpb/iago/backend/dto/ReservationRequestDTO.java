@@ -1,5 +1,6 @@
 package br.ufpb.iago.backend.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Min;
 
@@ -10,6 +11,7 @@ import java.util.UUID;
 public record ReservationRequestDTO(
         UUID attractionId,
 
+        @Schema(deprecated = true, description = "Campo legado. Utilize slotId para reservas com capacidade controlada e pagamento.")
         @Future(message = "A data da reserva deve ser no futuro")
         LocalDateTime reservedFor,
 

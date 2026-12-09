@@ -44,17 +44,30 @@ class DevSeedMigrationTest {
             .withUsername("test")
             .withPassword("test");
 
+    @Autowired private br.ufpb.iago.backend.repository.AttractionRepository attractionRepository;
     @Autowired private AttractionSlotRepository slotRepository;
     @Autowired private ReservationRepository reservationRepository;
     @Autowired private PaymentRepository paymentRepository;
     @Autowired private ReservationEventRepository eventRepository;
 
     @Test
-    @DisplayName("Migrations dev V2 e V7 devem popular horários, reservas, pagamentos e eventos sem erros")
+    @DisplayName("Migrations dev V2, V7 e V8 devem popular horários futuros para todas as atrações, reservas, pagamentos e eventos")
     void devSeedMigrationsLoadCleanly() {
-        assertThat(slotRepository.count()).isGreaterThanOrEqualTo(14);
+        assertThat(slotRepository.count()).isGreaterThanOrEqualTo(50);
         assertThat(reservationRepository.count()).isGreaterThanOrEqualTo(9);
         assertThat(paymentRepository.count()).isGreaterThanOrEqualTo(8);
         assertThat(eventRepository.count()).isGreaterThanOrEqualTo(18);
+
+        var now = java.time.LocalDateTime.now();
+        var attractions = attractionRepository.findAll();
+        assertThat(attractions).hasSizeGreaterThanOrEqualTo(8);
+        for (var attraction : attractions) {
+            var futureSlots = slotRepository.findByAttractionIdAndStartAtGreaterThanEqualOrderByStartAtAsc(
+                    attraction.getId(), now
+            );
+            assertThat(futureSlots)
+                    .as("Atração %s deve possuir horários futuros disponíveis", attraction.getTitle())
+                    .isNotEmpty();
+        }
     }
 }
