@@ -53,7 +53,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {ReservationController.class, AttractionController.class, UserController.class, WebhookController.class})
+@WebMvcTest(controllers = {
+        ReservationController.class,
+        AttractionController.class,
+        UserController.class,
+        WebhookController.class,
+        br.ufpb.iago.backend.controller.GuideAnalyticsController.class
+})
 @Import({
         SecurityConfig.class,
         CorsConfig.class,
@@ -98,6 +104,9 @@ class SecurityIntegrationTest {
 
     @MockBean
     private UserService userService;
+
+    @MockBean
+    private br.ufpb.iago.backend.service.GuideAnalyticsService guideAnalyticsService;
 
     private User tourist;
     private User guide;
@@ -204,6 +213,30 @@ class SecurityIntegrationTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/webhooks/reservations/" + reservationId + "/confirm"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/guide/analytics/summary deve permitir GUIDE (200) e bloquear TOURIST (403)")
+    void guideAnalyticsSummaryAuthorization() throws Exception {
+        String guideToken = jwtService.generateToken(guide.getId(), Role.GUIDE);
+        String touristToken = jwtService.generateToken(tourist.getId(), Role.TOURIST);
+
+        when(guideAnalyticsService.getSummary(guide.getId())).thenReturn(
+                new br.ufpb.iago.backend.dto.GuideSummaryResponseDTO(
+                        java.math.BigDecimal.TEN,
+                        java.math.BigDecimal.ZERO,
+                        java.math.BigDecimal.ZERO,
+                        1L, 1L, 50.0, 1L, 1L, 0L, 0L, 0L
+                )
+        );
+
+        mockMvc.perform(get("/api/v1/guide/analytics/summary")
+                        .header("Authorization", "Bearer " + guideToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/guide/analytics/summary")
+                        .header("Authorization", "Bearer " + touristToken))
                 .andExpect(status().isForbidden());
     }
 }

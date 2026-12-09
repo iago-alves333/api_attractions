@@ -269,11 +269,27 @@ class AttractionServiceTest {
             assertEquals("Praia", result.content().get(0).title());
         }
 
+        private AttractionRepository.AttractionSummaryProjection toProjection(Attraction a) {
+            AttractionRepository.AttractionSummaryProjection p = mock(AttractionRepository.AttractionSummaryProjection.class);
+            lenient().when(p.getId()).thenReturn(a.getId());
+            lenient().when(p.getGuideId()).thenReturn(a.getGuide().getId());
+            lenient().when(p.getGuideName()).thenReturn(a.getGuide().getName());
+            lenient().when(p.getTitle()).thenReturn(a.getTitle());
+            lenient().when(p.getDescription()).thenReturn(a.getDescription());
+            lenient().when(p.getPrice()).thenReturn(a.getPrice());
+            lenient().when(p.getAvailableSpots()).thenReturn(a.getAvailableSpots());
+            lenient().when(p.getLatitude()).thenReturn(-7.1);
+            lenient().when(p.getLongitude()).thenReturn(-34.8);
+            lenient().when(p.getRatingAverage()).thenReturn(a.getRatingAverage());
+            lenient().when(p.getReviewCount()).thenReturn(a.getReviewCount());
+            return p;
+        }
+
         @Test
         @DisplayName("getNearbyAttractions() deve usar o raio default se raio for negativo ou zero")
         void getNearbyAttractions_usaDefaultRadius() {
             double defaultRadiusMeters = 50.0 * 1000;
-            Page<Attraction> page = new PageImpl<>(List.of(attraction));
+            Page<AttractionRepository.AttractionSummaryProjection> page = new PageImpl<>(List.of(toProjection(attraction)));
             when(attractionRepository.findNearby(eq(-7.1), eq(-34.8), eq(defaultRadiusMeters), any(Pageable.class))).thenReturn(page);
 
             PageDTO<AttractionResponseDTO> result = attractionService.getNearbyAttractions(-7.1, -34.8, 0, Pageable.unpaged());
@@ -287,7 +303,7 @@ class AttractionServiceTest {
         void getNearbyAttractions_usaRaioFornecido() {
             double radiusKm = 10.0;
             double radiusMeters = 10.0 * 1000;
-            Page<Attraction> page = new PageImpl<>(List.of(attraction));
+            Page<AttractionRepository.AttractionSummaryProjection> page = new PageImpl<>(List.of(toProjection(attraction)));
             when(attractionRepository.findNearby(eq(-7.1), eq(-34.8), eq(radiusMeters), any(Pageable.class))).thenReturn(page);
 
             PageDTO<AttractionResponseDTO> result = attractionService.getNearbyAttractions(-7.1, -34.8, radiusKm, Pageable.unpaged());
@@ -300,7 +316,7 @@ class AttractionServiceTest {
         @DisplayName("searchAttractions() deve buscar por termo e raio")
         void searchAttractions_sucesso() {
             double radiusMeters = 20.0 * 1000;
-            Page<Attraction> page = new PageImpl<>(List.of(attraction));
+            Page<AttractionRepository.AttractionSummaryProjection> page = new PageImpl<>(List.of(toProjection(attraction)));
             when(attractionRepository.searchByKeywordAndLocation(eq("Praia"), eq(-7.1), eq(-34.8), eq(radiusMeters), any(Pageable.class))).thenReturn(page);
 
             PageDTO<AttractionResponseDTO> result = attractionService.searchAttractions("Praia", -7.1, -34.8, 20.0, Pageable.unpaged());
@@ -328,7 +344,7 @@ class AttractionServiceTest {
         void spatialQueries_removemSortDoPageable() {
             Pageable sorted = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("ratingAverage").descending());
             Pageable expectedUnsorted = PageRequest.of(0, 10);
-            Page<Attraction> page = new PageImpl<>(List.of(attraction));
+            Page<AttractionRepository.AttractionSummaryProjection> page = new PageImpl<>(List.of(toProjection(attraction)));
 
             when(attractionRepository.findNearby(eq(-7.1), eq(-34.8), eq(10000.0), eq(expectedUnsorted))).thenReturn(page);
             when(attractionRepository.searchByKeywordAndLocation(eq("Praia"), eq(-7.1), eq(-34.8), eq(10000.0), eq(expectedUnsorted))).thenReturn(page);

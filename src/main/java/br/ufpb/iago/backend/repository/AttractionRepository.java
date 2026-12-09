@@ -11,10 +11,25 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface AttractionRepository extends JpaRepository<Attraction, UUID> {
+
+    interface AttractionSummaryProjection {
+        UUID getId();
+        UUID getGuideId();
+        String getGuideName();
+        String getTitle();
+        String getDescription();
+        BigDecimal getPrice();
+        int getAvailableSpots();
+        double getLatitude();
+        double getLongitude();
+        double getRatingAverage();
+        int getReviewCount();
+    }
 
     @Override
     @EntityGraph(attributePaths = {"guide"})
@@ -31,12 +46,24 @@ public interface AttractionRepository extends JpaRepository<Attraction, UUID> {
     @Query("SELECT a FROM Attraction a WHERE a.id = :id")
     Optional<Attraction> findByIdWithLock(@Param("id") UUID id);
 
-    // 1. Busca por proximidade ordenada pela menor distância
+    // 1. Busca por proximidade ordenada pela menor distância (projeção direta sem N+1)
     @Query(value = """
-            SELECT * FROM attractions a 
+            SELECT a.id AS id,
+                   a.guide_id AS guideId,
+                   u.name AS guideName,
+                   a.title AS title,
+                   a.description AS description,
+                   a.price AS price,
+                   a.available_spots AS availableSpots,
+                   ST_Y(a.location) AS latitude,
+                   ST_X(a.location) AS longitude,
+                   a.rating_average AS ratingAverage,
+                   a.review_count AS reviewCount
+            FROM attractions a
+            INNER JOIN users u ON u.id = a.guide_id
             WHERE ST_DWithin(
-                CAST(a.location AS geography), 
-                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), 
+                CAST(a.location AS geography),
+                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography),
                 :radiusInMeters
             )
             ORDER BY ST_Distance(
@@ -45,28 +72,40 @@ public interface AttractionRepository extends JpaRepository<Attraction, UUID> {
             ) ASC
             """,
             countQuery = """
-            SELECT count(*) FROM attractions a 
+            SELECT count(*) FROM attractions a
             WHERE ST_DWithin(
-                CAST(a.location AS geography), 
-                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), 
+                CAST(a.location AS geography),
+                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography),
                 :radiusInMeters
             )
             """,
             nativeQuery = true)
-    Page<Attraction> findNearby(
+    Page<AttractionSummaryProjection> findNearby(
             @Param("latitude") double latitude,
             @Param("longitude") double longitude,
             @Param("radiusInMeters") double radiusInMeters,
             Pageable pageable
     );
 
-    // 2. Busca combinada (Texto ILIKE + Proximidade ordenada)
+    // 2. Busca combinada (Texto ILIKE + Proximidade ordenada, projeção direta sem N+1)
     @Query(value = """
-            SELECT * FROM attractions a 
+            SELECT a.id AS id,
+                   a.guide_id AS guideId,
+                   u.name AS guideName,
+                   a.title AS title,
+                   a.description AS description,
+                   a.price AS price,
+                   a.available_spots AS availableSpots,
+                   ST_Y(a.location) AS latitude,
+                   ST_X(a.location) AS longitude,
+                   a.rating_average AS ratingAverage,
+                   a.review_count AS reviewCount
+            FROM attractions a
+            INNER JOIN users u ON u.id = a.guide_id
             WHERE (a.title ILIKE CONCAT('%', :keyword, '%') OR a.description ILIKE CONCAT('%', :keyword, '%'))
             AND ST_DWithin(
-                CAST(a.location AS geography), 
-                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), 
+                CAST(a.location AS geography),
+                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography),
                 :radiusInMeters
             )
             ORDER BY ST_Distance(
@@ -75,16 +114,16 @@ public interface AttractionRepository extends JpaRepository<Attraction, UUID> {
             ) ASC
             """,
             countQuery = """
-            SELECT count(*) FROM attractions a 
+            SELECT count(*) FROM attractions a
             WHERE (a.title ILIKE CONCAT('%', :keyword, '%') OR a.description ILIKE CONCAT('%', :keyword, '%'))
             AND ST_DWithin(
-                CAST(a.location AS geography), 
-                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), 
+                CAST(a.location AS geography),
+                CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography),
                 :radiusInMeters
             )
             """,
             nativeQuery = true)
-    Page<Attraction> searchByKeywordAndLocation(
+    Page<AttractionSummaryProjection> searchByKeywordAndLocation(
             @Param("keyword") String keyword,
             @Param("latitude") double latitude,
             @Param("longitude") double longitude,

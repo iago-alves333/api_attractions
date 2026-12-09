@@ -155,7 +155,7 @@ class PostgisIntegrationTest {
             );
 
             // Busca centrada no Farol com raio de 10.000 metros (10 km)
-            Page<Attraction> nearby10km = attractionRepository.findNearby(
+            Page<AttractionRepository.AttractionSummaryProjection> nearby10km = attractionRepository.findNearby(
                     -7.1491,
                     -34.7977,
                     10000.0,
@@ -164,9 +164,12 @@ class PostgisIntegrationTest {
 
             assertThat(nearby10km.getContent()).hasSize(1);
             assertThat(nearby10km.getContent().get(0).getTitle()).isEqualTo("Farol do Cabo Branco");
+            assertThat(nearby10km.getContent().get(0).getGuideName()).isEqualTo(testGuide.getName());
+            assertThat(nearby10km.getContent().get(0).getLatitude()).isEqualTo(-7.1491);
+            assertThat(nearby10km.getContent().get(0).getLongitude()).isEqualTo(-34.7977);
 
             // Busca com raio de 150.000 metros (150 km) - deve incluir os dois, ordenados pela menor distância
-            Page<Attraction> nearby150km = attractionRepository.findNearby(
+            Page<AttractionRepository.AttractionSummaryProjection> nearby150km = attractionRepository.findNearby(
                     -7.1491,
                     -34.7977,
                     150000.0,
@@ -372,11 +375,12 @@ class PostgisIntegrationTest {
             Attraction locked = attractionRepository.findByIdWithLock(semVinculos.getId()).orElseThrow();
             assertThat(locked.getId()).isEqualTo(semVinculos.getId());
 
-            Page<Attraction> search = attractionRepository.searchByKeywordAndLocation(
+            Page<AttractionRepository.AttractionSummaryProjection> search = attractionRepository.searchByKeywordAndLocation(
                     "Livre", -7.1491, -34.7977, 5000.0, PageRequest.of(0, 10)
             );
             assertThat(search.getContent()).hasSize(1);
             assertThat(search.getContent().get(0).getId()).isEqualTo(semVinculos.getId());
+            assertThat(search.getContent().get(0).getGuideName()).isEqualTo(testGuide.getName());
         }
     }
 }

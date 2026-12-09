@@ -130,20 +130,42 @@ public class AttractionService {
     }
 
     // ─── SEARCH ───────────────────────────────────────────────────────────────
+    @Transactional(readOnly = true)
     public PageDTO<AttractionResponseDTO> searchByTitle(String title, Pageable pageable) {
         return new PageDTO<>(attractionRepository.findByTitleContainingIgnoreCase(title, pageable)
                 .map(attractionMapper::toResponseDTO));
     }
+
+    @Transactional(readOnly = true)
     public PageDTO<AttractionResponseDTO> getNearbyAttractions(double lat, double lon, double radiusKm, Pageable pageable) {
         double radiusInMeters = (radiusKm > 0 ? radiusKm : 50.0) * 1000;
-        Page<Attraction> attractions = attractionRepository.findNearby(lat, lon, radiusInMeters, withoutSort(pageable));
-        return new PageDTO<>(attractions.map(attractionMapper::toResponseDTO));
+        Page<AttractionRepository.AttractionSummaryProjection> attractions =
+                attractionRepository.findNearby(lat, lon, radiusInMeters, withoutSort(pageable));
+        return new PageDTO<>(attractions.map(AttractionService::toResponseDTO));
     }
 
+    @Transactional(readOnly = true)
     public PageDTO<AttractionResponseDTO> searchAttractions(String keyword, double lat, double lon, double radiusKm, Pageable pageable) {
         double radiusInMeters = (radiusKm > 0 ? radiusKm : 50.0) * 1000;
-        Page<Attraction> attractions = attractionRepository.searchByKeywordAndLocation(keyword, lat, lon, radiusInMeters, withoutSort(pageable));
-        return new PageDTO<>(attractions.map(attractionMapper::toResponseDTO));
+        Page<AttractionRepository.AttractionSummaryProjection> attractions =
+                attractionRepository.searchByKeywordAndLocation(keyword, lat, lon, radiusInMeters, withoutSort(pageable));
+        return new PageDTO<>(attractions.map(AttractionService::toResponseDTO));
+    }
+
+    private static AttractionResponseDTO toResponseDTO(AttractionRepository.AttractionSummaryProjection p) {
+        return new AttractionResponseDTO(
+                p.getId(),
+                p.getGuideId(),
+                p.getGuideName(),
+                p.getTitle(),
+                p.getDescription(),
+                p.getPrice(),
+                p.getAvailableSpots(),
+                p.getLatitude(),
+                p.getLongitude(),
+                p.getRatingAverage(),
+                p.getReviewCount()
+        );
     }
 
     private static Pageable withoutSort(Pageable pageable) {

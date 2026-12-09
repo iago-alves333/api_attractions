@@ -2,7 +2,7 @@ package br.ufpb.iago.backend.controller;
 
 import br.ufpb.iago.backend.dto.GuideSummaryResponseDTO;
 import br.ufpb.iago.backend.model.Role;
-import br.ufpb.iago.backend.model.User;
+import br.ufpb.iago.backend.security.CustomUserDetails;
 import br.ufpb.iago.backend.service.GuideAnalyticsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,9 +29,11 @@ public class GuideAnalyticsController {
     @GetMapping("/summary")
     @Operation(summary = "Resumo financeiro e operacional do guia autenticado")
     public ResponseEntity<GuideSummaryResponseDTO> summary(
-            @AuthenticationPrincipal User user,
+            @AuthenticationPrincipal(errorOnInvalidType = true) CustomUserDetails currentUser,
             @RequestParam(required = false) UUID guideId) {
-        UUID targetGuideId = (user.getRole() == Role.ADMIN && guideId != null) ? guideId : user.getId();
+        UUID targetGuideId = (currentUser.getRole() == Role.ADMIN && guideId != null)
+                ? guideId
+                : currentUser.getId();
         return ResponseEntity.ok(analyticsService.getSummary(targetGuideId));
     }
 }
