@@ -1,0 +1,11 @@
+title = "Titureco Backend Gitleaks Allowlist"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignora chaves e credenciais fictícias exclusivas de testes e seed de desenvolvimento"
+paths = [
+  '''^src/test/.*$''',
+  '''^src/main/resources/db/dev/.*$''',
+]
