@@ -50,4 +50,20 @@ public class ProMetrics {
                 "channel", channel == null ? "unknown" : channel.toLowerCase()
         ).increment();
     }
+
+    public void recordOutboxPublished() {
+        registry.counter("titureco.outbox.published").increment();
+    }
+
+    public void recordMessagingRetry(int attempt) {
+        registry.counter("titureco.messaging.retries", "attempt", String.valueOf(attempt)).increment();
+    }
+
+    public void recordMessagingDlq() {
+        registry.counter("titureco.messaging.dlq").increment();
+    }
+
+    public void recordDuplicateEventSkipped() {
+        registry.counter("titureco.messaging.duplicates.skipped").increment();
+    }
 }

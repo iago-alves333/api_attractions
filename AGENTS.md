@@ -26,7 +26,7 @@ O **Titureco Pro** é uma plataforma de turismo com busca geoespacial (PostGIS),
    - Motor transacional de reserva com `PESSIMISTIC_WRITE` no slot, hold de 15 min (`PENDING_PAYMENT`), expiração automática (`ReservationExpirationJob`) e `Idempotency-Key`.
    - Pagamentos via `PaymentProvider` (`mock` ou `mercadopago`), webhook assinado por HMAC, reembolso automático (cancelamento com ≥ 24h de antecedência ou cancelamento de turma pelo guia) e `GET /api/v1/guide/analytics/summary`.
    - `V7` e `V8` (`db/dev`): seed completo + geração dinâmica de slots futuros de 30 dias via `generate_series`.
-4. **Hardening & QA:** Projeção nativa `AttractionSummaryProjection` em `/nearby` (elimina `LazyInitializationException` e N+1), correção de `@AuthenticationPrincipal CustomUserDetails` em analytics, fluxo **strict slot-only** (`reservedFor` marcado como legado), e pipeline DevSecOps (Gitleaks, Semgrep, Trivy, Actions pinadas por SHA).
+4. **Hardening, QA & Mensageria Durável:** Projeção nativa `AttractionSummaryProjection` em `/nearby`, `@AuthenticationPrincipal CustomUserDetails` em analytics, fluxo **strict slot-only**, notificações plugáveis (`V9`), pipeline DevSecOps (Gitleaks, Semgrep, Trivy, Actions pinadas por SHA), suíte **k6** (`load-tests/`) e **Transactional Outbox + RabbitMQ + DLQ + OpenTelemetry/Jaeger** (`V10`, entrega *at-least-once* com consumidor idempotente em `processed_events`).
 
 ## 3. Mapa do Código
 
@@ -37,10 +37,15 @@ O **Titureco Pro** é uma plataforma de turismo com busca geoespacial (PostGIS),
   - `ReservationController` (`/api/v1/reservations/**`): hold por slot, checkout, cancelamento, eventos, pagamentos
   - `WebhookController` (`/api/v1/webhooks/mercadopago`, `/api/v1/webhooks/mock`): confirmação assíncrona de pagamento
   - `GuideAnalyticsController` (`/api/v1/guide/analytics/summary`): KPIs financeiros do guia
+  - `NotificationController` (`/api/v1/users/me/notification-preferences`, `/api/v1/notifications/mine`): preferências e histórico de notificações
+  - `DlqAdminController` (`/api/v1/admin/dlq/**`): listagem e reprocessamento de mensagens DLQ (`ADMIN`)
   - `ReviewController`, `UserController`
+- `src/main/java/br/ufpb/iago/backend/outbox/`: `OutboxService`, `OutboxRelayJob` (`FOR UPDATE SKIP LOCKED` + Publisher Confirms)
+- `src/main/java/br/ufpb/iago/backend/messaging/`: `RabbitTopologyConfig`, `NotificationRabbitConsumer` (*at-least-once* + idempotência + TTL+DLX retry), `NotificationDeliveryProcessor`, `TraceContextHelper`, contratos `EventEnvelopeV1` / `ReservationEventPayloadV1`
+- `src/main/java/br/ufpb/iago/backend/notification/`: `NotificationSender`, `MockEmailNotificationSender`
 - `src/main/java/br/ufpb/iago/backend/payment/`: `PaymentProvider`, `MockPaymentProvider`, `MercadoPagoPaymentProvider`
-- `src/main/java/br/ufpb/iago/backend/service/`: `ReservationService`, `PaymentService`, `AttractionSlotService`, `ReservationExpirationJob`, `ReservationAuditService`, `IdempotencyService`, `AttractionService`, `GuideAnalyticsService`
-- `src/main/resources/db/migration/`: `V1`, `V3`, `V4`, `V5`, `V6` (produção/testes)
+- `src/main/java/br/ufpb/iago/backend/service/`: `ReservationService`, `PaymentService`, `AttractionSlotService`, `ReservationExpirationJob`, `ReservationAuditService`, `IdempotencyService`, `AttractionService`, `GuideAnalyticsService`, `NotificationService`, `DlqService`
+- `src/main/resources/db/migration/`: `V1`, `V3`, `V4`, `V5`, `V6`, `V9`, `V10` (produção/testes)
 - `src/main/resources/db/dev/`: `V2`, `V7`, `V8` (seed de desenvolvimento)
 
 ## 4. Comandos de Build, Teste & Verificação
@@ -67,7 +72,8 @@ docker compose up -d
 - **Controle de concorrência:** Toda reserva em slot deve adquirir lock pessimista (`PESSIMISTIC_WRITE`) no `AttractionSlot` antes de debitar vagas. Nunca confiar em leitura otimista sem lock para capacidade.
 - **Estados de reserva (`Status`):** `PENDING_PAYMENT`, `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`, `EXPIRED`. Avaliação só é permitida para reserva `COMPLETED`.
 - **Contrato de API:** Não alterar nomes de campos JSON sem sincronizar `titureco-frontend/src/types/api.ts` (ex.: `AttractionSlotResponseDTO` expõe `remainingSpots`, **não** `availableSpots`).
-- **JPA / Hibernate:** `spring.jpa.open-in-view=false` e `ddl-auto=validate`. Toda alteração de schema exige nova migration Flyway (`V9__...`). Consultas paginadas/geoespaciais devem usar projeções ou `JOIN FETCH` dentro de `@Transactional(readOnly = true)` para evitar `LazyInitializationException` e N+1.
+- **JPA / Hibernate:** `spring.jpa.open-in-view=false` e `ddl-auto=validate`. Toda alteração de schema exige nova migration Flyway (`V11__...`). Consultas paginadas/geoespaciais devem usar projeções ou `JOIN FETCH` dentro de `@Transactional(readOnly = true)` para evitar `LazyInitializationException` e N+1.
+- **Mensageria (*at-least-once*):** Nunca alegar *exactly-once*. Eventos notificáveis são gravados em `outbox_events` na mesma transação da reserva, publicados com Publisher Confirms e deduplicados em `processed_events` (`(event_id, consumer_name)`). Novos contratos de evento devem incrementar `eventVersion` sem quebrar consumidores `v1`.
 - **Segurança Spring:** Em controllers autenticados, use sempre `@AuthenticationPrincipal(errorOnInvalidType = true) CustomUserDetails` — **nunca** `@AuthenticationPrincipal User` (gera `NullPointerException` com HTTP 500).
 - **CI / DevSecOps:** Em `.github/workflows/*.yml`, **todas** as GitHub Actions (`uses:`) devem ser pinadas por **commit SHA de 40 caracteres** (regra bloqueante do Semgrep).
 

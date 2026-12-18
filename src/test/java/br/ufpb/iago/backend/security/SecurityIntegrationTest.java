@@ -59,7 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         UserController.class,
         WebhookController.class,
         br.ufpb.iago.backend.controller.GuideAnalyticsController.class,
-        br.ufpb.iago.backend.controller.NotificationController.class
+        br.ufpb.iago.backend.controller.NotificationController.class,
+        br.ufpb.iago.backend.controller.DlqAdminController.class
 })
 @Import({
         SecurityConfig.class,
@@ -111,6 +112,9 @@ class SecurityIntegrationTest {
 
     @MockBean
     private br.ufpb.iago.backend.service.NotificationService notificationService;
+
+    @MockBean
+    private br.ufpb.iago.backend.service.DlqService dlqService;
 
     private User tourist;
     private User guide;
@@ -274,6 +278,37 @@ class SecurityIntegrationTest {
 
         mockMvc.perform(get("/api/v1/notifications/mine")
                         .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Endpoints /api/v1/admin/dlq exigem role ADMIN (403 para TOURIST, 200 para ADMIN)")
+    void dlqAdminEndpointsRequireAdminRole() throws Exception {
+        String adminToken = jwtService.generateToken(admin.getId(), Role.ADMIN);
+        String touristToken = jwtService.generateToken(tourist.getId(), Role.TOURIST);
+        UUID dlqId = UUID.randomUUID();
+
+        when(dlqService.list(any(), any(Pageable.class))).thenReturn(Page.empty());
+        when(dlqService.reprocess(dlqId)).thenReturn(new br.ufpb.iago.backend.dto.DlqMessageResponseDTO(
+                dlqId, UUID.randomUUID(), "PAYMENT_APPROVED", 1, "reservation.payment_approved.v1",
+                "{}", "err", 2, br.ufpb.iago.backend.model.DlqStatus.REPROCESSED, null,
+                LocalDateTime.now(), LocalDateTime.now()
+        ));
+
+        mockMvc.perform(get("/api/v1/admin/dlq")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/dlq")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/admin/dlq/" + dlqId + "/reprocess")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/admin/dlq/" + dlqId + "/reprocess")
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
     }
 }

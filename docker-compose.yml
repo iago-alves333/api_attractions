@@ -53,10 +53,17 @@ services:
       - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
       - RESERVATION_HOLD_MINUTES=${RESERVATION_HOLD_MINUTES:-15}
       - RESERVATION_REFUND_WINDOW_HOURS=${RESERVATION_REFUND_WINDOW_HOURS:-24}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=${RABBITMQ_USER:-titureco}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-titureco}
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
     depends_on:
       db:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     restart: unless-stopped
 
@@ -101,6 +108,30 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: titureco_rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER:-titureco}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:-titureco}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: titureco_jaeger
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
     restart: unless-stopped
 
   prometheus:

@@ -7,8 +7,10 @@ import br.ufpb.iago.backend.model.Reservation;
 import br.ufpb.iago.backend.model.ReservationEvent;
 import br.ufpb.iago.backend.model.Status;
 import br.ufpb.iago.backend.notification.ReservationDomainEvent;
+import br.ufpb.iago.backend.outbox.OutboxService;
 import br.ufpb.iago.backend.repository.ReservationEventRepository;
 import br.ufpb.iago.backend.repository.ReservationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ public class ReservationAuditService {
     private final ReservationEventRepository eventRepository;
     private final ReservationRepository reservationRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private OutboxService outboxService;
 
     public ReservationAuditService(ReservationEventRepository eventRepository,
                                    ReservationRepository reservationRepository,
@@ -31,6 +34,11 @@ public class ReservationAuditService {
         this.eventRepository = eventRepository;
         this.reservationRepository = reservationRepository;
         this.eventPublisher = eventPublisher;
+    }
+
+    @Autowired(required = false)
+    public void setOutboxService(OutboxService outboxService) {
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -54,7 +62,7 @@ public class ReservationAuditService {
         ReservationEvent saved = eventRepository.save(event);
 
         if (reservation != null && reservation.getTourist() != null) {
-            eventPublisher.publishEvent(new ReservationDomainEvent(
+            ReservationDomainEvent domainEvent = new ReservationDomainEvent(
                     reservation.getId(),
                     reservation.getTourist().getId(),
                     reservation.getTourist().getEmail(),
@@ -62,7 +70,11 @@ public class ReservationAuditService {
                     reservation.getAttraction() != null ? reservation.getAttraction().getTitle() : null,
                     eventType,
                     reason
-            ));
+            );
+            if (outboxService != null) {
+                outboxService.enqueueReservationEvent(domainEvent);
+            }
+            eventPublisher.publishEvent(domainEvent);
         }
 
         return saved;

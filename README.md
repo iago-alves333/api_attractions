@@ -207,6 +207,8 @@ java -jar target-maven/*.jar --spring.profiles.active=dev
 |---|---|
 | API (via Gateway) | http://localhost:8080 |
 | Swagger (standalone) | http://localhost:8080/swagger-ui.html |
+| RabbitMQ Management | http://localhost:15672 |
+| Jaeger UI (traces OpenTelemetry) | http://localhost:16686 |
 | pgAdmin | http://localhost:5050 |
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3000 |
@@ -223,6 +225,21 @@ O Prometheus coleta métricas do **Crypto-Gateway** (`/metrics`: `gateway_http_r
 - `titureco_webhooks_processed_total` (`status=processed|duplicate|ignored|invalid_signature`)
 - `titureco_payments_refunded_total` (`actor=tourist|guide|admin`)
 - `titureco_payments_late_refunded_total`
+- `titureco_notifications_total` (`status=sent|skipped_by_preference|failed`, `channel=email`)
+- `titureco_outbox_published_total`
+- `titureco_messaging_retries_total` (`attempt=1|2`)
+- `titureco_messaging_dlq_total`
+- `titureco_messaging_duplicates_skipped_total`
+
+### Mensageria Durável (Transactional Outbox + RabbitMQ + OpenTelemetry)
+
+A publicação de eventos de reserva/pagamento usa **PostgreSQL Transactional Outbox** (`V10`: `outbox_events`, `processed_events`, `dlq_messages`) + **RabbitMQ** com semântica **at-least-once e consumidor idempotente** (sem alegar *exactly-once*):
+
+- **Contratos versionados (`v1`):** `EventEnvelopeV1<ReservationEventPayloadV1>` com routing key `reservation.<event_type>.v1` e headers `x-event-id`, `x-event-version`, `x-retry-count` e `traceparent`.
+- **Confiabilidade na publicação:** `OutboxRelayJob` usa `FOR UPDATE SKIP LOCKED`, Publisher Confirms correlacionados e backoff exponencial.
+- **Retry com TTL+DLX e DLQ:** falhas percorrem `titureco.notifications.retry.5s.q` → `titureco.notifications.retry.30s.q` → `titureco.notifications.dlq` (`dlq_messages` com `status=PENDING_REVIEW`).
+- **Admin DLQ API (`ADMIN`):** `GET /api/v1/admin/dlq?status=PENDING_REVIEW` e `POST /api/v1/admin/dlq/{id}/reprocess`.
+- **Rastreamento OpenTelemetry:** contexto W3C `traceparent` propagado da requisição HTTP → `outbox_events` → headers AMQP → consumidor, exportado via OTLP para o **Jaeger UI (`http://localhost:16686`)**.
 
 Para configurar o Grafana:
 1. Acesse `http://localhost:3000` (user: `admin`, senha: definida em `GF_ADMIN_PASSWORD`)
@@ -237,7 +254,7 @@ Para configurar o Grafana:
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 mvn test
 ```
 
-A suíte conta com **181 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot, analytics do guia e notificações plugáveis).
+A suíte conta com **192 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + RabbitMQ + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot, analytics do guia, notificações plugáveis, transactional outbox, retry TTL+DLX, DLQ/reprocessamento e deduplicação *at-least-once*).
 
 ### Testes de Carga (k6)
 

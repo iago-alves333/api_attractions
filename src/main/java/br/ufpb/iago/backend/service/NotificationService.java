@@ -3,6 +3,8 @@ package br.ufpb.iago.backend.service;
 import br.ufpb.iago.backend.dto.NotificationLogResponseDTO;
 import br.ufpb.iago.backend.dto.NotificationPreferenceDTO;
 import br.ufpb.iago.backend.dto.UpdateNotificationPreferenceDTO;
+import br.ufpb.iago.backend.exception.NotificationDeliveryException;
+import br.ufpb.iago.backend.messaging.contract.ReservationEventPayloadV1;
 import br.ufpb.iago.backend.metrics.ProMetrics;
 import br.ufpb.iago.backend.model.NotificationChannel;
 import br.ufpb.iago.backend.model.NotificationLog;
@@ -116,6 +118,89 @@ public class NotificationService {
     public Page<NotificationLogResponseDTO> findMine(UUID userId, Pageable pageable) {
         return logRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable)
                 .map(NotificationLogResponseDTO::from);
+    }
+
+    public static boolean isNotifiableEvent(String eventType) {
+        return eventType != null && EVENT_CATEGORIES.containsKey(eventType);
+    }
+
+    @Transactional
+    public void deliverFromEvent(ReservationEventPayloadV1 payload) {
+        if (payload == null) {
+            return;
+        }
+        ReservationDomainEvent event = new ReservationDomainEvent(
+                payload.reservationId(),
+                payload.touristId(),
+                payload.touristEmail(),
+                payload.touristName(),
+                payload.attractionTitle(),
+                payload.eventType(),
+                payload.reason()
+        );
+        if (event.eventType() == null || event.touristId() == null) {
+            return;
+        }
+        Category category = EVENT_CATEGORIES.get(event.eventType());
+        if (category == null || event.touristEmail() == null || event.touristEmail().isBlank()) {
+            return;
+        }
+
+        NotificationPreferenceDTO prefs = getPreferences(event.touristId());
+        boolean enabled = switch (category) {
+            case BOOKING_CONFIRMED -> prefs.emailBookingConfirmed();
+            case PAYMENT_UPDATES -> prefs.emailPaymentUpdates();
+            case CANCELLATIONS -> prefs.emailCancellations();
+        };
+
+        String subject = buildSubject(event);
+        String bodyPreview = buildBodyPreview(event, subject);
+
+        if (!enabled) {
+            saveLog(event, subject, bodyPreview, NotificationStatus.SKIPPED_BY_PREFERENCE);
+            return;
+        }
+
+        NotificationMessage message = new NotificationMessage(
+                event.touristEmail(),
+                subject,
+                bodyPreview,
+                event.eventType(),
+                event.reservationId()
+        );
+        NotificationSender.SendResult result;
+        try {
+            result = notificationSender.send(message);
+        } catch (Exception ex) {
+            throw new NotificationDeliveryException("Notification sender error: " + ex.getMessage(), ex);
+        }
+        if (result == null || !result.success()) {
+            String err = result != null ? result.errorMessage() : "null send result";
+            throw new NotificationDeliveryException("Notification delivery rejected: " + err);
+        }
+
+        saveLog(event, subject, bodyPreview, NotificationStatus.SENT);
+    }
+
+    private void saveLog(ReservationDomainEvent event,
+                         String subject,
+                         String bodyPreview,
+                         NotificationStatus status) {
+        NotificationLog entry = new NotificationLog();
+        entry.setUserId(event.touristId());
+        entry.setReservationId(event.reservationId());
+        entry.setEventType(event.eventType());
+        entry.setChannel(NotificationChannel.EMAIL);
+        entry.setRecipient(event.touristEmail());
+        entry.setSubject(subject);
+        entry.setBodyPreview(bodyPreview);
+        entry.setStatus(status);
+        entry.setProvider(notificationSender.providerName());
+        logRepository.save(entry);
+
+        if (proMetrics != null) {
+            proMetrics.recordNotification(status.name(), NotificationChannel.EMAIL.name());
+        }
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

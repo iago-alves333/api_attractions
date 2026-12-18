@@ -85,7 +85,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/users/me/notification-preferences").authenticated()
                         .requestMatchers("/api/v1/notifications/mine").authenticated()
 
-                        // Users: administração restrita
+                        // Users & DLQ Admin: administração restrita
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
 
                         // Qualquer outra rota exige autenticação
