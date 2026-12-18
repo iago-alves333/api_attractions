@@ -237,7 +237,15 @@ Para configurar o Grafana:
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 mvn test
 ```
 
-A suíte conta com **172 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot e analytics do guia).
+A suíte conta com **181 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot, analytics do guia e notificações plugáveis).
+
+### Testes de Carga (k6)
+
+Os cenários críticos estão em [`load-tests/`](load-tests/README.md):
+
+- **Busca PostGIS (`/nearby`):** 5.098 reqs (145,29 req/s), `p95=11,06ms`, `p99=16,00ms`, `0,00%` erros.
+- **Disputa de vagas (`5` vagas vs `15` VUs):** `5` x `201`, `10` x `409`, `0` x `5xx`, `5/5` replays idempotentes e **0 oversell** (`remainingSpots=0`).
+- **Rate limit no Gateway Go (`20/min`):** burst de 30 reqs com `10` x `429` (`Retry-After`, `X-RateLimit-Remaining: 0` e CORS preservado) e `0` x `5xx`.
 
 ---
 
