@@ -58,7 +58,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         AttractionController.class,
         UserController.class,
         WebhookController.class,
-        br.ufpb.iago.backend.controller.GuideAnalyticsController.class
+        br.ufpb.iago.backend.controller.GuideAnalyticsController.class,
+        br.ufpb.iago.backend.controller.NotificationController.class
 })
 @Import({
         SecurityConfig.class,
@@ -107,6 +108,9 @@ class SecurityIntegrationTest {
 
     @MockBean
     private br.ufpb.iago.backend.service.GuideAnalyticsService guideAnalyticsService;
+
+    @MockBean
+    private br.ufpb.iago.backend.service.NotificationService notificationService;
 
     private User tourist;
     private User guide;
@@ -238,5 +242,38 @@ class SecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/guide/analytics/summary")
                         .header("Authorization", "Bearer " + touristToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Endpoints de notificações exigem autenticação e permitem TOURIST acessar preferências e histórico")
+    void notificationEndpointsAuthorization() throws Exception {
+        String touristToken = jwtService.generateToken(tourist.getId(), Role.TOURIST);
+
+        when(notificationService.getPreferences(tourist.getId())).thenReturn(
+                new br.ufpb.iago.backend.dto.NotificationPreferenceDTO(true, true, true, null));
+        when(notificationService.updatePreferences(eq(tourist.getId()), any())).thenReturn(
+                new br.ufpb.iago.backend.dto.NotificationPreferenceDTO(false, true, true, LocalDateTime.now()));
+        when(notificationService.findMine(eq(tourist.getId()), any(Pageable.class)))
+                .thenReturn(Page.empty());
+
+        mockMvc.perform(get("/api/v1/users/me/notification-preferences"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/users/me/notification-preferences")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/v1/users/me/notification-preferences")
+                        .header("Authorization", "Bearer " + touristToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailBookingConfirmed\":false,\"emailPaymentUpdates\":true,\"emailCancellations\":true}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/notifications/mine"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/notifications/mine")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isOk());
     }
 }

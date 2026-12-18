@@ -42,4 +42,12 @@ public class ProMetrics {
         String actor = actorType != null ? actorType.name().toLowerCase() : "unknown";
         registry.counter("titureco.payments.refunded", "actor", actor).increment();
     }
+
+    public void recordNotification(String status, String channel) {
+        registry.counter(
+                "titureco.notifications.total",
+                "status", status == null ? "unknown" : status.toLowerCase(),
+                "channel", channel == null ? "unknown" : channel.toLowerCase()
+        ).increment();
+    }
 }

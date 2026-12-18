@@ -6,8 +6,10 @@ import br.ufpb.iago.backend.model.ActorType;
 import br.ufpb.iago.backend.model.Reservation;
 import br.ufpb.iago.backend.model.ReservationEvent;
 import br.ufpb.iago.backend.model.Status;
+import br.ufpb.iago.backend.notification.ReservationDomainEvent;
 import br.ufpb.iago.backend.repository.ReservationEventRepository;
 import br.ufpb.iago.backend.repository.ReservationRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,11 +23,14 @@ public class ReservationAuditService {
 
     private final ReservationEventRepository eventRepository;
     private final ReservationRepository reservationRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ReservationAuditService(ReservationEventRepository eventRepository,
-                                   ReservationRepository reservationRepository) {
+                                   ReservationRepository reservationRepository,
+                                   ApplicationEventPublisher eventPublisher) {
         this.eventRepository = eventRepository;
         this.reservationRepository = reservationRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -46,7 +51,21 @@ public class ReservationAuditService {
         event.setActorId(actorId);
         event.setReason(reason);
         event.setMetadata(metadata);
-        return eventRepository.save(event);
+        ReservationEvent saved = eventRepository.save(event);
+
+        if (reservation != null && reservation.getTourist() != null) {
+            eventPublisher.publishEvent(new ReservationDomainEvent(
+                    reservation.getId(),
+                    reservation.getTourist().getId(),
+                    reservation.getTourist().getEmail(),
+                    reservation.getTourist().getName(),
+                    reservation.getAttraction() != null ? reservation.getAttraction().getTitle() : null,
+                    eventType,
+                    reason
+            ));
+        }
+
+        return saved;
     }
 
     @Transactional(readOnly = true)
