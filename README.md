@@ -242,9 +242,14 @@ A publicação de eventos de reserva/pagamento usa **PostgreSQL Transactional Ou
 - **Rastreamento OpenTelemetry:** contexto W3C `traceparent` propagado da requisição HTTP → `outbox_events` → headers AMQP → consumidor, exportado via OTLP para o **Jaeger UI (`http://localhost:16686`)**.
 
 Para configurar o Grafana:
-1. Acesse `http://localhost:3000` (user: `admin`, senha: definida em `GF_ADMIN_PASSWORD`)
-2. Adicione o Prometheus como data source: `http://prometheus:9090`
-3. Importe um dashboard (ex: ID `4701` para JVM / Spring Boot)
+1. O provisioning automático (`infra/grafana/provisioning/`) já conecta **Prometheus**, **Jaeger** e o dashboard **Titureco Pro — Overview** no primeiro boot.
+2. Acesse `http://localhost:3000` (user: `admin`, senha: definida em `GF_ADMIN_PASSWORD`) e abra a pasta **Titureco Pro**.
+
+### Profiles opcionais do Docker Compose
+
+- **Padrão (`docker compose up -d --build`):** sobe `db`, `redis`, `rabbitmq`, `backend`, `gateway`, `jaeger`, `prometheus` e `grafana`.
+- **Ferramentas (`--profile tools`):** inclui o **pgAdmin** (`http://localhost:5050`).
+- **Stack completa (`--profile full`):** inclui o **frontend** React servido por Nginx (`http://localhost:5173`).
 
 ---
 
@@ -300,7 +305,10 @@ Os cenários críticos estão em [`load-tests/`](load-tests/README.md):
 | `GATEWAY_RATE_LIMIT_WINDOW` | Janela de rate limit geral do Gateway | `1m` |
 | `BOOKING_RATE_LIMIT_REQUESTS` | Limite mais restritivo para `POST /reservations` e `/checkout` | `20` |
 | `BOOKING_RATE_LIMIT_WINDOW` | Janela de rate limit de reserva/checkout | `1m` |
+| `NOTIFICATION_RATE_LIMIT_REQUESTS` | Limite para rotas de notificações e preferências | `30` |
+| `NOTIFICATION_RATE_LIMIT_WINDOW` | Janela de rate limit de notificações | `1m` |
 | `GATEWAY_REDIS_DB` | Banco Redis usado pelo Gateway | `1` |
+| `FRONTEND_CONTEXT` | Caminho do repositório `titureco-frontend` para o profile `full` | `../titureco-frontend` |
 
 ---
 

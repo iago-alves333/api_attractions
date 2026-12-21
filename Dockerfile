@@ -27,8 +27,10 @@ COPY --from=build --chown=spring:spring /app/target-maven/*.jar app.jar
 # Expõe a porta padrão do Spring Boot
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
   CMD curl -f http://localhost:8080/actuator/health || exit 1
 
-# Comando para iniciar a aplicação
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Comando para iniciar a aplicação respeitando cgroups/limites de memória
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

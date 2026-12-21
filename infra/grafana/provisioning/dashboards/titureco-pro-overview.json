@@ -1,0 +1,116 @@
+{
+  "uid": "titureco-pro-overview",
+  "title": "Titureco Pro — Overview",
+  "tags": ["titureco", "gateway", "rabbitmq", "outbox"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Gateway HTTP Request Rate",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (rate(gateway_http_requests_total[1m]))",
+          "legendFormat": "HTTP {{status}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Gateway HTTP p95 Latency (s)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(gateway_http_request_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{path}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Reservas Criadas vs Oversell Rejeitado",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "titureco_reservations_created_total",
+          "legendFormat": "Criadas ({{type}})"
+        },
+        {
+          "refId": "B",
+          "expr": "titureco_reservations_oversell_rejected_total",
+          "legendFormat": "Oversell rejeitado"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Mensageria Outbox / Retries / DLQ / Duplicatas",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "titureco_outbox_published_total",
+          "legendFormat": "Outbox publicadas"
+        },
+        {
+          "refId": "B",
+          "expr": "titureco_messaging_retries_total",
+          "legendFormat": "Retries (tentativa {{attempt}})"
+        },
+        {
+          "refId": "C",
+          "expr": "titureco_messaging_dlq_total",
+          "legendFormat": "DLQ"
+        },
+        {
+          "refId": "D",
+          "expr": "titureco_messaging_duplicates_skipped_total",
+          "legendFormat": "Duplicatas ignoradas"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Notificações por Status",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "titureco_notifications_total",
+          "legendFormat": "{{status}} ({{channel}})"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "RabbitMQ Mensagens Prontas",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rabbitmq_queue_messages_ready",
+          "legendFormat": "{{queue}}"
+        }
+      ]
+    }
+  ]
+}

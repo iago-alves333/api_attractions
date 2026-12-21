@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: 'titureco-pro'
+    orgId: 1
+    folder: 'Titureco Pro'
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

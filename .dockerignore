@@ -1,0 +1,16 @@
+.git
+.github
+.idea
+.junie
+.postman
+.env
+.env.*
+!.env.example
+target
+target-maven
+load-tests
+postman
+infra
+*.md
+*.iml
+docker-compose.yml
