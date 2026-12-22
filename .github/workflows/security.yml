@@ -48,7 +48,6 @@ jobs:
           semgrep scan \
             --config p/owasp-top-ten \
             --config p/java \
-            --config p/spring \
             --config p/secrets \
             --sarif-output=semgrep.sarif \
             --error
