@@ -17,5 +17,14 @@ public record UserRequestDTO(
 
         @NotBlank(message = "A senha não pode estar em branco")
         @Size(min = 6, max = 50, message = "A senha deve ter entre 6 e 50 caracteres")
-        String password
-) implements Serializable {}
+        String password,
+
+        Boolean acceptedTerms,
+
+        @Size(max = 16, message = "Versão dos termos inválida")
+        String termsVersion
+) implements Serializable {
+    public UserRequestDTO(String name, String email, String password) {
+        this(name, email, password, null, null);
+    }
+}

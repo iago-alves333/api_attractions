@@ -27,6 +27,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID> {
     @EntityGraph(attributePaths = {"tourist"})
     Page<Review> findAllByAttractionId(UUID attractionId, Pageable pageable);
 
+    @EntityGraph(attributePaths = {"tourist", "attraction"})
+    Page<Review> findAllByTouristId(UUID touristId, Pageable pageable);
+
     @Query("SELECT COALESCE(AVG(r.rating), 0) FROM Review r WHERE r.attraction.getId() = :attractionId")
     Double getAverageRatingByAttractionId(@Param("attractionId") UUID attractionId);
 

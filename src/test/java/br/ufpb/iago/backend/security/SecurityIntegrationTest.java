@@ -60,7 +60,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         WebhookController.class,
         br.ufpb.iago.backend.controller.GuideAnalyticsController.class,
         br.ufpb.iago.backend.controller.NotificationController.class,
-        br.ufpb.iago.backend.controller.DlqAdminController.class
+        br.ufpb.iago.backend.controller.DlqAdminController.class,
+        br.ufpb.iago.backend.controller.PrivacyController.class
 })
 @Import({
         SecurityConfig.class,
@@ -115,6 +116,9 @@ class SecurityIntegrationTest {
 
     @MockBean
     private br.ufpb.iago.backend.service.DlqService dlqService;
+
+    @MockBean
+    private br.ufpb.iago.backend.service.LgpdPrivacyService lgpdPrivacyService;
 
     private User tourist;
     private User guide;
@@ -310,5 +314,36 @@ class SecurityIntegrationTest {
         mockMvc.perform(post("/api/v1/admin/dlq/" + dlqId + "/reprocess")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Endpoints LGPD /api/v1/users/me/data-export e /anonymize exigem JWT e permitem TOURIST")
+    void lgpdPrivacyEndpointsAuthorization() throws Exception {
+        String touristToken = jwtService.generateToken(tourist.getId(), Role.TOURIST);
+
+        when(lgpdPrivacyService.exportUserData(tourist.getId())).thenReturn(
+                new br.ufpb.iago.backend.dto.UserDataExportDTO(
+                        LocalDateTime.now(),
+                        new br.ufpb.iago.backend.dto.UserResponseDTO(
+                                tourist.getId(), tourist.getName(), tourist.getEmail(), Role.TOURIST, null),
+                        new br.ufpb.iago.backend.dto.NotificationPreferenceDTO(true, true, true, null),
+                        List.of(), List.of(), List.of()
+                )
+        );
+
+        mockMvc.perform(get("/api/v1/users/me/data-export"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/users/me/data-export")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"titureco-dados-pessoais.json\""));
+
+        mockMvc.perform(post("/api/v1/users/me/anonymize"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/users/me/anonymize")
+                        .header("Authorization", "Bearer " + touristToken))
+                .andExpect(status().isNoContent());
     }
 }

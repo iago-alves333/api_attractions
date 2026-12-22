@@ -241,6 +241,12 @@ A publicação de eventos de reserva/pagamento usa **PostgreSQL Transactional Ou
 - **Admin DLQ API (`ADMIN`):** `GET /api/v1/admin/dlq?status=PENDING_REVIEW` e `POST /api/v1/admin/dlq/{id}/reprocess`.
 - **Rastreamento OpenTelemetry:** contexto W3C `traceparent` propagado da requisição HTTP → `outbox_events` → headers AMQP → consumidor, exportado via OTLP para o **Jaeger UI (`http://localhost:16686`)**.
 
+### Privacidade & LGPD (Portfólio — `V11`)
+
+- **Aceite versionado no cadastro:** `POST /api/v1/auth/register` aceita `acceptedTerms` e `termsVersion`, gravando `terms_accepted_at`, `privacy_accepted_at` e `terms_version` em `users`.
+- **Portabilidade (Art. 18, V):** `GET /api/v1/users/me/data-export` gera download JSON com perfil, preferências, reservas, avaliações e notificações.
+- **Eliminação por anonimização (Art. 18, VI):** `POST /api/v1/users/me/anonymize` anonimiza nome/e-mail, invalida senha, revoga `refresh_tokens` e bloqueia novos logins sem quebrar histórico transacional.
+
 Para configurar o Grafana:
 1. O provisioning automático (`infra/grafana/provisioning/`) já conecta **Prometheus**, **Jaeger** e o dashboard **Titureco Pro — Overview** no primeiro boot.
 2. Acesse `http://localhost:3000` (user: `admin`, senha: definida em `GF_ADMIN_PASSWORD`) e abra a pasta **Titureco Pro**.
@@ -259,7 +265,7 @@ Para configurar o Grafana:
 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 mvn test
 ```
 
-A suíte conta com **192 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + RabbitMQ + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot, analytics do guia, notificações plugáveis, transactional outbox, retry TTL+DLX, DLQ/reprocessamento e deduplicação *at-least-once*).
+A suíte conta com **195 testes automatizados** (unitários com JUnit 5/Mockito, slice/segurança e testes de integração reais com **Testcontainers PostGIS + RabbitMQ + Flyway** cobrindo concorrência com 30 threads contra overselling, idempotência, expiração de hold, webhooks, reembolso 24h, cancelamento em lote de slot, analytics do guia, notificações plugáveis, transactional outbox, retry TTL+DLX, DLQ/reprocessamento, deduplicação *at-least-once* e autoatendimento LGPD).
 
 ### Testes de Carga (k6)
 

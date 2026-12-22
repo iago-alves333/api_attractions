@@ -56,6 +56,10 @@ public class UserService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(InvalidCredentialsException::new);
 
+        if (user.getAnonymizedAt() != null) {
+            throw new InvalidCredentialsException();
+        }
+
         if (!passwordEncoder.matches(dto.password(), user.getPassword())) {
             throw new InvalidCredentialsException();
         }
@@ -77,6 +81,16 @@ public class UserService {
         user.setEmail(email);
         user.setPassword(passwordEncoder.encode(dto.password()));
         user.setRole(Role.TOURIST);
+
+        if (Boolean.TRUE.equals(dto.acceptedTerms())) {
+            java.time.LocalDateTime now = java.time.LocalDateTime.now();
+            user.setTermsAcceptedAt(now);
+            user.setPrivacyAcceptedAt(now);
+            String version = (dto.termsVersion() != null && !dto.termsVersion().isBlank())
+                    ? dto.termsVersion().trim()
+                    : "1.0";
+            user.setTermsVersion(version);
+        }
 
         return userMapper.toResponseDTO(userRepository.save(user));
     }

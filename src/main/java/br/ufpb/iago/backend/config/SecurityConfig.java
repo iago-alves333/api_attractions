@@ -81,8 +81,10 @@ public class SecurityConfig {
                         // Guide Analytics: restrito a GUIDE e ADMIN
                         .requestMatchers("/api/v1/guide/**").hasAnyRole("GUIDE", "ADMIN")
 
-                        // Notificações e preferências do usuário autenticado (deve vir antes de /api/v1/users/** ADMIN)
+                        // Notificações, preferências e autoatendimento LGPD (antes de /api/v1/users/** ADMIN)
                         .requestMatchers("/api/v1/users/me/notification-preferences").authenticated()
+                        .requestMatchers("/api/v1/users/me/data-export").authenticated()
+                        .requestMatchers("/api/v1/users/me/anonymize").authenticated()
                         .requestMatchers("/api/v1/notifications/mine").authenticated()
 
                         // Users & DLQ Admin: administração restrita

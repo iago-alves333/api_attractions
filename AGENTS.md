@@ -39,13 +39,14 @@ O **Titureco Pro** é uma plataforma de turismo com busca geoespacial (PostGIS),
   - `GuideAnalyticsController` (`/api/v1/guide/analytics/summary`): KPIs financeiros do guia
   - `NotificationController` (`/api/v1/users/me/notification-preferences`, `/api/v1/notifications/mine`): preferências e histórico de notificações
   - `DlqAdminController` (`/api/v1/admin/dlq/**`): listagem e reprocessamento de mensagens DLQ (`ADMIN`)
+  - `PrivacyController` (`/api/v1/users/me/data-export`, `/api/v1/users/me/anonymize`): portabilidade e anonimização LGPD (Art. 18)
   - `ReviewController`, `UserController`
 - `src/main/java/br/ufpb/iago/backend/outbox/`: `OutboxService`, `OutboxRelayJob` (`FOR UPDATE SKIP LOCKED` + Publisher Confirms)
 - `src/main/java/br/ufpb/iago/backend/messaging/`: `RabbitTopologyConfig`, `NotificationRabbitConsumer` (*at-least-once* + idempotência + TTL+DLX retry), `NotificationDeliveryProcessor`, `TraceContextHelper`, contratos `EventEnvelopeV1` / `ReservationEventPayloadV1`
 - `src/main/java/br/ufpb/iago/backend/notification/`: `NotificationSender`, `MockEmailNotificationSender`
 - `src/main/java/br/ufpb/iago/backend/payment/`: `PaymentProvider`, `MockPaymentProvider`, `MercadoPagoPaymentProvider`
-- `src/main/java/br/ufpb/iago/backend/service/`: `ReservationService`, `PaymentService`, `AttractionSlotService`, `ReservationExpirationJob`, `ReservationAuditService`, `IdempotencyService`, `AttractionService`, `GuideAnalyticsService`, `NotificationService`, `DlqService`
-- `src/main/resources/db/migration/`: `V1`, `V3`, `V4`, `V5`, `V6`, `V9`, `V10` (produção/testes)
+- `src/main/java/br/ufpb/iago/backend/service/`: `ReservationService`, `PaymentService`, `AttractionSlotService`, `ReservationExpirationJob`, `ReservationAuditService`, `IdempotencyService`, `AttractionService`, `GuideAnalyticsService`, `NotificationService`, `DlqService`, `LgpdPrivacyService`
+- `src/main/resources/db/migration/`: `V1`, `V3`, `V4`, `V5`, `V6`, `V9`, `V10`, `V11` (produção/testes)
 - `src/main/resources/db/dev/`: `V2`, `V7`, `V8` (seed de desenvolvimento)
 
 ## 4. Comandos de Build, Teste & Verificação
@@ -72,7 +73,8 @@ docker compose up -d
 - **Controle de concorrência:** Toda reserva em slot deve adquirir lock pessimista (`PESSIMISTIC_WRITE`) no `AttractionSlot` antes de debitar vagas. Nunca confiar em leitura otimista sem lock para capacidade.
 - **Estados de reserva (`Status`):** `PENDING_PAYMENT`, `PENDING`, `CONFIRMED`, `COMPLETED`, `CANCELLED`, `EXPIRED`. Avaliação só é permitida para reserva `COMPLETED`.
 - **Contrato de API:** Não alterar nomes de campos JSON sem sincronizar `titureco-frontend/src/types/api.ts` (ex.: `AttractionSlotResponseDTO` expõe `remainingSpots`, **não** `availableSpots`).
-- **JPA / Hibernate:** `spring.jpa.open-in-view=false` e `ddl-auto=validate`. Toda alteração de schema exige nova migration Flyway (`V11__...`). Consultas paginadas/geoespaciais devem usar projeções ou `JOIN FETCH` dentro de `@Transactional(readOnly = true)` para evitar `LazyInitializationException` e N+1.
+- **JPA / Hibernate:** `spring.jpa.open-in-view=false` e `ddl-auto=validate`. Toda alteração de schema exige nova migration Flyway (`V12__...`). Consultas paginadas/geoespaciais devem usar projeções ou `JOIN FETCH` dentro de `@Transactional(readOnly = true)` para evitar `LazyInitializationException` e N+1.
+- **LGPD & Privacidade (`V11`):** Aceite de termos é registrado em `users.terms_accepted_at` / `privacy_accepted_at` / `terms_version`. Exclusão de conta usa **anonimização irreversível** (`anonymized_at != null`) + revogação de `refresh_tokens`, preservando integridade referencial e auditoria; contas anonimizadas não podem fazer login.
 - **Mensageria (*at-least-once*):** Nunca alegar *exactly-once*. Eventos notificáveis são gravados em `outbox_events` na mesma transação da reserva, publicados com Publisher Confirms e deduplicados em `processed_events` (`(event_id, consumer_name)`). Novos contratos de evento devem incrementar `eventVersion` sem quebrar consumidores `v1`.
 - **Segurança Spring:** Em controllers autenticados, use sempre `@AuthenticationPrincipal(errorOnInvalidType = true) CustomUserDetails` — **nunca** `@AuthenticationPrincipal User` (gera `NullPointerException` com HTTP 500).
 - **CI / DevSecOps:** Em `.github/workflows/*.yml`, **todas** as GitHub Actions (`uses:`) devem ser pinadas por **commit SHA de 40 caracteres** (regra bloqueante do Semgrep).
