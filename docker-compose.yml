@@ -67,6 +67,7 @@ services:
       - RABBITMQ_USER=${RABBITMQ_USER:-titureco}
       - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-titureco}
       - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+      - MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,prometheus
     depends_on:
       db:
         condition: service_healthy

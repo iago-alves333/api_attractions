@@ -1,0 +1,2 @@
+# Dev-only seed migrations (fictional demo accounts with public password 'senha123', never loaded in prod)
+src/main/resources/db/dev/
